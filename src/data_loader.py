@@ -40,6 +40,28 @@ import akshare as ak
 warnings.filterwarnings('ignore', category=FutureWarning)
 warnings.filterwarnings('ignore', message='.*新浪财经没有.*股本数据.*')
 
+
+def _patch_requests_timeout(connect=10, read=45):
+    """AKShare 部分接口未显式设置超时；注入默认超时避免云端单线程永久挂起。"""
+    try:
+        import requests
+    except ImportError:
+        return
+    if getattr(requests.Session.request, '_quant_timeout_patched', False):
+        return
+    orig_request = requests.Session.request
+
+    def request_with_timeout(self, method, url, **kwargs):
+        if kwargs.get('timeout') is None:
+            kwargs['timeout'] = (connect, read)
+        return orig_request(self, method, url, **kwargs)
+
+    request_with_timeout._quant_timeout_patched = True
+    requests.Session.request = request_with_timeout
+
+
+_patch_requests_timeout()
+
 # ---------------------------------------------------------------------------
 # 下载参数
 # ---------------------------------------------------------------------------
@@ -1005,5 +1027,11 @@ def update_market_data(end_date=None, db_path=DB_PATH, max_existing=None, max_ne
 
 
 if __name__ == '__main__':
-    # 示例用法：python -m src.data_loader
-    download_and_save_all_data(START_DATE, END_DATE, DB_PATH)
+    import argparse
+
+    parser = argparse.ArgumentParser(description='全量下载行情与因子数据并写入 DuckDB')
+    parser.add_argument('--start-date', default=START_DATE, help='起始日期 YYYY-MM-DD')
+    parser.add_argument('--end-date', default=END_DATE, help='结束日期 YYYY-MM-DD（可用当天）')
+    parser.add_argument('--db-path', default=DB_PATH, help='DuckDB 文件路径')
+    args = parser.parse_args()
+    download_and_save_all_data(args.start_date, args.end_date, args.db_path)

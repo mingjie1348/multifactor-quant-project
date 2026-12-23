@@ -1,17 +1,18 @@
 name: 每日全自动研究 & Pages 发布
 
-# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB → 行情+因子增量更新（首次全量）
+# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情+因子增量更新（首次全量）
 # → 因子检验/回测 → 生成 HTML 研报 → 构建并发布 GitHub Pages。
 # 优化要点：
-# 1. 只缓存 data/market.duckdb（约 1.8G），不缓存可删除的分块下载缓存 data/cache；
-# 2. 首次无缓存时全量下载，此后每个交易日仅做增量更新，通常数分钟完成；
-# 3. 缓存按日滚动并仅保留最近 3 份，避免占满仓库 10GB 缓存配额；
-# 4. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
-# 5. 仅在 GitHub 云端运行，不需要本地电脑开机。
+# 1. 缓存 data/market.duckdb 与 data/cache（分块断点续传），中断后重跑不从头下载；
+# 2. 首次无缓存时全量下载直下到目标日期，此后每个交易日仅做增量更新；
+# 3. DOWNLOAD_WORKERS=12 提高云端并发，requests 默认超时避免单线程永久挂起；
+# 4. 缓存按日滚动并仅保留最近 2 份，避免占满仓库 10GB 缓存配额；
+# 5. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
+# 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
 
-# 说明：GitHub 云端访问 AKShare 国内数据源时延高且易超时，因此定时全量暂不启用；
-# 日常由 publish_pages.yml 自动发布本地更新后的 results/，本工作流用于手动云端重算。
 on:
+  schedule:
+    - cron: "30 9 * * 1-5"   # 09:30 UTC = 北京 17:30（周一至周五，A股收盘后）
   workflow_dispatch:
     inputs:
       full_rebuild:
@@ -35,17 +36,18 @@ concurrency:
 
 env:
   TZ: Asia/Shanghai
+  DOWNLOAD_WORKERS: "12"
 
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
       - name: 记录日期
         id: date
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        run: echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
 
       - name: 设置 Python 与 pip 缓存
         uses: actions/setup-python@v5
@@ -59,11 +61,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --disable-pip-version-check -r requirements.txt
 
-      - name: 恢复 DuckDB 数据缓存
+      - name: 恢复 DuckDB 与下载分块缓存
         id: cache-data
         uses: actions/cache@v4
         with:
-          path: data/market.duckdb
+          path: |
+            data/market.duckdb
+            data/cache
           key: quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
             quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-
@@ -74,17 +78,15 @@ jobs:
           END_DATE: ${{ inputs.end_date }}
         run: |
           set -euo pipefail
+          TARGET_DATE="${END_DATE:-$(date +%F)}"
+          echo "目标日期: ${TARGET_DATE}, 并发线程: ${DOWNLOAD_WORKERS:-6}"
           if [ "${FULL_REBUILD:-}" = "true" ] || [ ! -s data/market.duckdb ]; then
-            echo "无可用数据库缓存或已强制全量：执行全量下载（约 20~40 分钟）"
-            python -m src.data_loader
+            echo "无可用数据库缓存或已强制全量：执行全量下载（分块缓存自动断点续传）"
+            python -m src.data_loader --end-date "$TARGET_DATE"
           else
             echo "复用缓存数据库：执行增量更新"
           fi
-          if [ -n "${END_DATE:-}" ]; then
-            python -m src.updater --end-date "$END_DATE"
-          else
-            python -m src.updater
-          fi
+          python -m src.updater --end-date "$TARGET_DATE"
           python -m src.storage checkpoint
           python -m src.storage info
 
@@ -115,13 +117,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: 清理过期数据缓存（保留最近 3 份）
+      - name: 清理过期数据缓存（保留最近 2 份）
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '.actions_caches | map(select(.key | startswith("quant-data-"))) | sort_by(.last_accessed_at) | reverse | .[3:][] | .id' \
+            --jq '.actions_caches | map(select(.key | startswith("quant-data-"))) | sort_by(.last_accessed_at) | reverse | .[2:][] | .id' \
             | while read -r id; do
                 if [ -n "$id" ]; then
                   gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true

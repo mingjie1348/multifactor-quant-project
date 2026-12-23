@@ -355,11 +355,15 @@ python3 make_trend_report.py  # 报告已并入第七节 V3 验证
 
 线上页面地址：`https://mingjie1348.github.io/multifactor-quant-project/`（Pages 来源已设为 **GitHub Actions**）。
 
-- `.github/workflows/publish_pages.yml`：**日常发布主链路**。`results/`、`README.md` 或构建脚本推送到 main 时自动触发，也可手动点 **Run workflow**；用 `scripts/build_pages.py` 从仓库已有 `results/` 构建 `site/` 并发布，约 20 秒完成，不依赖在线数据源，也不需要把 1.8G DuckDB 上传仓库。
-- `.github/workflows/daily_research.yml`：**云端全量重算（手动触发）**。含 DuckDB 按日缓存、首次全量 + 后续增量、完整回测与研报生成、结果构件留存 14 天；因 GitHub 云端访问 AKShare 国内数据源时延高、易超时，定时触发暂未启用，仅在手动需要时运行。失败不会覆盖线上 Pages。
+- `.github/workflows/daily_research.yml`：**云端全自动主链路**。每交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持在 Actions 页手动点 **Run workflow**，可勾选 `full_rebuild` 强制全量或指定 `end_date`。
+  - **数据缓存与断点续传**：`actions/cache@v4` 同时缓存 `data/market.duckdb` 与 `data/cache` 分块（保留最近 2 份，约 2.4G/份）；首次无缓存时全量下载直下到当天，中断重跑可从已下载分块继续；此后每日仅 `src.updater` 增量更新。
+  - **云端加速与防挂起**：`DOWNLOAD_WORKERS=12` 提高并发，AKShare 底层 requests 注入默认超时（连接 10s / 读取 45s），避免单请求无限阻塞。
+  - **执行链路**：`src.data_loader`（仅首次）→ `src.updater` → `main.py` → `run_trend_v2.py` → `run_trend_v3.py` → `make_trend_report.py` → `scripts/build_pages.py` → `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4`；`results/` 另存为构件 14 天。
+  - **失败保护**：任一步失败即终止，`deploy` 不执行，线上 Pages 保留上一版；并发串行（`cancel-in-progress: false`），权限最小化。
+- `.github/workflows/publish_pages.yml`：**轻量发布链路**。推送 `results/` / `README.md` / 构建脚本或手动触发时，约 20 秒从仓库已有 `results/` 构建并发布，不依赖在线数据源，适合本地跑完数据后快速上线。
 - `.github/workflows/ci.yml`：push / PR 时秒级校验（语法编译、无 Windows 硬编码路径、站点构建检查），零第三方依赖。
 
-日常刷新流程（本地 WSL 跑数据，Actions 自动发布）：
+本地手动刷新流程（如需在 WSL 自行跑一遍）：
 
 ```bash
 python -m src.updater && python main.py && python run_trend_v2.py && python run_trend_v3.py
