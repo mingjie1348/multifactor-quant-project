@@ -351,21 +351,22 @@ python3 run_trend_v3.py       # 行业约束对照回测、集中度诊断、最
 python3 make_trend_report.py  # 报告已并入第七节 V3 验证
 ```
 
-## GitHub Actions 全自动执行与 Pages 部署
+## GitHub Actions 与 Pages 部署
 
-数据更新、因子检验、回测、HTML 研报与 Pages 发布全部在 GitHub Actions 云端自动完成，无需本地电脑开机，也不需要把 1.8G DuckDB 上传仓库。
+线上页面地址：`https://mingjie1348.github.io/multifactor-quant-project/`（Pages 来源已设为 **GitHub Actions**）。
 
-- `.github/workflows/daily_research.yml`：主流程。每个交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持在 Actions 页手动点 **Run workflow**，可勾选 `full_rebuild` 强制全量重建或指定 `end_date`。
-  - **数据缓存**：`actions/cache@v4` 按日缓存 `data/market.duckdb`，只保留最近 3 份；首次无缓存时执行 `python -m src.data_loader` 全量下载，之后每天仅 `python -m src.updater` 增量更新。
-  - **执行链路**：`main.py` → `run_trend_v2.py` → `run_trend_v3.py` → `make_trend_report.py` → `scripts/build_pages.py` → `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4`。
-  - **结果留存**：`results/` 同时作为 Actions 构件保存 14 天，可随时下载 CSV/HTML/图表。
-  - **失败保护**：任一步失败即终止，`deploy` 不会执行，线上 Pages 保留上一版；并发串行（`cancel-in-progress: false`），权限最小化。
+- `.github/workflows/publish_pages.yml`：**日常发布主链路**。`results/`、`README.md` 或构建脚本推送到 main 时自动触发，也可手动点 **Run workflow**；用 `scripts/build_pages.py` 从仓库已有 `results/` 构建 `site/` 并发布，约 20 秒完成，不依赖在线数据源，也不需要把 1.8G DuckDB 上传仓库。
+- `.github/workflows/daily_research.yml`：**云端全量重算（手动触发）**。含 DuckDB 按日缓存、首次全量 + 后续增量、完整回测与研报生成、结果构件留存 14 天；因 GitHub 云端访问 AKShare 国内数据源时延高、易超时，定时触发暂未启用，仅在手动需要时运行。失败不会覆盖线上 Pages。
 - `.github/workflows/ci.yml`：push / PR 时秒级校验（语法编译、无 Windows 硬编码路径、站点构建检查），零第三方依赖。
 
-首次启用：
-1. 仓库 `Settings → Pages → Build and deployment → Source` 选择 **GitHub Actions**。
-2. 在 `Actions → 每日全自动研究 & Pages 发布` 点 **Run workflow** 立即跑一次（首次全量约 20~40 分钟；此后每日增量通常数分钟）。
+日常刷新流程（本地 WSL 跑数据，Actions 自动发布）：
 
-页面默认地址为 `https://<用户名>.github.io/<仓库名>/`。本地仍可独立运行全部脚本；如需把研报另存到 Windows 副本，可设置环境变量 `TREND_REPORT_WIN_OUT`（留空则跳过复制），本地预览站点用 `python scripts/build_pages.py --out site && python -m http.server 8000 --directory site`。
+```bash
+python -m src.updater && python main.py && python run_trend_v2.py && python run_trend_v3.py
+python make_trend_report.py          # 如需另存 Windows 副本：TREND_REPORT_WIN_OUT=/mnt/c/.../report.html
+git add results/ && git commit -m "update research results" && git push
+```
+
+本地预览站点：`python scripts/build_pages.py --out site && python -m http.server 8000 --directory site`。
 
 ## 作者
