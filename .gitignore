@@ -1,0 +1,28 @@
+# 数据文件
+data/cache/*
+data/tmp/*
+data/raw/*
+data/processed/*
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp/
+*.duckdb.bak*
+*.parquet
+
+# Jupyter Notebook 检查点
+.ipynb_checkpoints/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# GitHub Pages 本地构建产物（由 Actions 从 results/ 重建）
+site/
+
+# 虚拟环境
+venv/
+env/
+
+# 系统文件
+.DS_Store
+Thumbs.db
