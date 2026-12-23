@@ -1,0 +1,1009 @@
+"""
+数据下载与对齐模块（免费数据源版，无需付费账号 / Token）
+功能：
+1. 从免费公开数据源下载 A 股量价、估值、行业、市值、股票列表等数据
+   - 日线行情（不复权 + 前复权）、换手率、流通股本：新浪财经（AKShare stock_zh_a_hist_sina）
+   - 账面市值比 BM：百度股市通市净率（AKShare stock_zh_valuation_baidu）→ BM = 1 / PB
+   - 行业分类：申万宏源行业分类历史（AKShare stock_industry_clf_hist_sw，含计入日期）
+   - 股票列表（含已退市）：上交所 / 深交所 / 北交所官网列表（AKShare）
+   - 交易日历：新浪财经（AKShare calendar_trade_date_hist_sina）
+   - 退市股流通股本兜底：腾讯证券日线（AKShare stock_zh_a_hist_tx，用 成交量 / 换手率 推算）
+2. 对齐所有面板数据的列（股票代码）和行（交易日期）
+3. 写入 DuckDB 数据库（src/storage.py：bars / instruments / industry_history 表），
+   分块下载缓存保留在 data/cache/ 下（支持断点续传）
+4. 增量更新：``update_market_data`` 仅下载库内最后交易日之后的窗口行情（新上市股票下载全量），
+   复权基准变化通过 adjust_scale 记录、不重写历史行，详见函数说明
+"""
+
+import os
+import sys
+import time
+import json
+import random
+import hashlib
+import datetime
+import warnings
+
+import numpy as np
+import pandas as pd
+
+try:
+    from src.config import START_DATE, END_DATE, CACHE_DIR, DB_PATH
+    from src.storage import DataStore
+except ImportError:  # 允许直接运行 python src/data_loader.py
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from src.config import START_DATE, END_DATE, CACHE_DIR, DB_PATH
+    from src.storage import DataStore
+
+import akshare as ak
+
+warnings.filterwarnings('ignore', category=FutureWarning)
+warnings.filterwarnings('ignore', message='.*新浪财经没有.*股本数据.*')
+
+# ---------------------------------------------------------------------------
+# 下载参数
+# ---------------------------------------------------------------------------
+CHUNK_SIZE = 40          # 每个缓存分块包含的股票数
+MAX_WORKERS = int(os.environ.get('DOWNLOAD_WORKERS', '6'))  # 并发线程数（可用环境变量 DOWNLOAD_WORKERS 覆盖）
+RETRY_TIMES = 4          # 单个接口重试次数
+RETRY_WAIT = 1.5         # 重试基础等待秒数（指数退避）
+PB_INDICATOR = '市净率'   # 百度股市通估值指标
+
+# 分块缓存列（价格 / 量价类，长表）
+PRICE_COLUMNS = [
+    'code', 'date', 'open', 'high', 'low', 'close',
+    'open_qfq', 'high_qfq', 'low_qfq', 'close_qfq',
+    'volume', 'amount', 'outstanding_share', 'turnover',
+]
+
+
+# ---------------------------------------------------------------------------
+# 通用工具
+# ---------------------------------------------------------------------------
+def _to_yyyymmdd(date):
+    """将 str / date / Timestamp 统一为 'YYYYMMDD' 字符串。"""
+    if isinstance(date, str):
+        return date.replace('-', '')
+    if isinstance(date, (datetime.date, datetime.datetime, pd.Timestamp)):
+        return pd.Timestamp(date).strftime('%Y%m%d')
+    raise TypeError(f'不支持的日期类型: {type(date)}')
+
+
+def _sina_symbol(code):
+    """6 位股票代码 → 带市场前缀的新浪/腾讯代码（sh/sz/bj）。"""
+    if code.startswith('6'):
+        return f'sh{code}'
+    if code.startswith(('0', '3')):
+        return f'sz{code}'
+    return f'bj{code}'
+
+
+def _retry(func, *args, tries=RETRY_TIMES, wait=RETRY_WAIT, **kwargs):
+    """带指数退避的接口重试。"""
+    last_err = None
+    for i in range(tries):
+        try:
+            return func(*args, **kwargs)
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            time.sleep(wait * (2 ** i) + random.random() * 0.5)
+    raise last_err
+
+
+# ---------------------------------------------------------------------------
+# 交易日历 / 股票列表
+# ---------------------------------------------------------------------------
+def get_trading_dates(start_date, end_date):
+    """获取区间内的交易日列表（pd.Timestamp）。数据源：新浪财经交易日历。"""
+    cal = _retry(ak.calendar_trade_date_hist_sina)
+    days = pd.to_datetime(cal['trade_date'])
+    mask = (days >= pd.Timestamp(start_date)) & (days <= pd.Timestamp(end_date))
+    return pd.DatetimeIndex(sorted(days[mask].unique()))
+
+
+def _normalize_code(series):
+    return series.astype(str).str.strip().str.zfill(6)
+
+
+def _fetch_instruments(start_date, end_date):
+    """
+    构建股票列表（含已退市），数据来源为交易所官网列表。
+    返回 DataFrame：order_book_id, code_name, exchange, board, listed_date, delisted_date, status
+    只保留 [start_date, end_date] 区间内曾上市交易的 A 股。
+    """
+    print('获取股票列表（交易所官网列表）...')
+    frames = []
+
+    def add(df, code_col, name_col, ipo_col, out_col, exchange, board):
+        out = pd.DataFrame({
+            'order_book_id': _normalize_code(df[code_col]),
+            'code_name': df[name_col].astype(str).str.replace(r'\s+', '', regex=True),
+            'exchange': exchange,
+            'board': board,
+            'listed_date': pd.to_datetime(df[ipo_col], errors='coerce'),
+        })
+        if out_col is not None and out_col in df.columns:
+            out['delisted_date'] = pd.to_datetime(df[out_col], errors='coerce')
+        else:
+            out['delisted_date'] = pd.NaT
+        frames.append(out)
+
+    # 上交所：主板A股 + 科创板
+    sh_main = _retry(ak.stock_info_sh_name_code, symbol='主板A股')
+    add(sh_main, '证券代码', '证券简称', '上市日期', None, 'sh', '主板')
+    sh_star = _retry(ak.stock_info_sh_name_code, symbol='科创板')
+    add(sh_star, '证券代码', '证券简称', '上市日期', None, 'sh', '科创板')
+
+    # 深交所：A股列表（主板 + 创业板）
+    sz_a = _retry(ak.stock_info_sz_name_code, symbol='A股列表')
+    add(sz_a, 'A股代码', 'A股简称', 'A股上市日期', None, 'sz', '深交所A股')
+
+    # 北交所
+    bj = _retry(ak.stock_info_bj_name_code)
+    add(bj, '证券代码', '证券简称', '上市日期', None, 'bj', '北交所')
+
+    # 已退市 / 暂停上市（上交所、深交所）
+    try:
+        sh_del = _retry(ak.stock_info_sh_delist, symbol='全部')
+        sh_del = sh_del[sh_del['公司代码'].astype(str).str.match(r'^(60|68)\d{4}$')]
+        add(sh_del, '公司代码', '公司简称', '上市日期', '暂停上市日期', 'sh', '退市')
+    except Exception as e:  # noqa: BLE001
+        print(f'  警告：获取上交所退市列表失败：{e}')
+
+    try:
+        for symbol in ['终止上市公司', '暂停上市公司']:
+            try:
+                sz_del = _retry(ak.stock_info_sz_delist, symbol=symbol)
+            except Exception:  # noqa: BLE001
+                continue
+            if sz_del is None or sz_del.empty:
+                continue
+            code_col = '证券代码' if '证券代码' in sz_del.columns else sz_del.columns[0]
+            sz_del = sz_del[sz_del[code_col].astype(str).str.match(r'^(00|30)\d{4}$')]
+            date_col = '终止上市日期' if '终止上市日期' in sz_del.columns else sz_del.columns[-1]
+            add(sz_del, code_col, '证券简称', '上市日期', date_col, 'sz', '退市')
+    except Exception as e:  # noqa: BLE001
+        print(f'  警告：获取深交所退市列表失败：{e}')
+
+    inst = pd.concat(frames, ignore_index=True)
+    inst = inst.drop_duplicates(subset=['order_book_id'], keep='first')
+
+    # 只保留区间内曾经上市过的股票
+    start_ts, end_ts = pd.Timestamp(start_date), pd.Timestamp(end_date)
+    overlap = (inst['listed_date'] <= end_ts) & (
+        inst['delisted_date'].isna() | (inst['delisted_date'] >= start_ts)
+    )
+    inst = inst[overlap].copy()
+    inst['delisted_date'] = inst['delisted_date'].fillna(pd.NaT)
+    inst['status'] = np.where(inst['delisted_date'].isna(), 'Active', 'Delisted')
+    inst = inst.sort_values('order_book_id').reset_index(drop=True)
+    print(f'  共 {len(inst)} 只股票（其中已退市/暂停上市 {int((inst["status"] == "Delisted").sum())} 只）。')
+    return inst
+
+
+# ---------------------------------------------------------------------------
+# 行业分类（申万宏源历史行业分类，一次性全量）
+# ---------------------------------------------------------------------------
+def _fetch_industry_history():
+    """
+    获取申万行业分类历史（含计入日期，可做时点还原）。
+    返回 DataFrame：order_book_id, start_date, industry_code, industry
+    其中 industry 取行业代码前两位，作为申万一级口径的分组标签。
+    """
+    print('获取行业分类（申万宏源-全部行业分类历史）...')
+    try:
+        df = _retry(ak.stock_industry_clf_hist_sw)
+        if df is None or df.empty:
+            raise RuntimeError('申万行业分类数据为空')
+        out = pd.DataFrame({
+            'order_book_id': df['symbol'].astype(str).str.strip().str.zfill(6),
+            'start_date': pd.to_datetime(df['start_date'], errors='coerce'),
+            'industry_code': df['industry_code'].astype(str),
+        }).dropna(subset=['start_date'])
+        out['industry'] = out['industry_code'].str[:2]  # 一级分组标签
+        out = out.drop_duplicates(subset=['order_book_id', 'start_date'], keep='last')
+        print(f'  获取到 {out["order_book_id"].nunique()} 只股票、{out.shape[0]} 条行业变更记录。')
+        return out.reset_index(drop=True)
+    except Exception as e:  # noqa: BLE001
+        print(f'  警告：申万行业分类获取失败（{e}），行业将全部标记为“未知”。')
+        return pd.DataFrame(columns=['order_book_id', 'start_date', 'industry_code', 'industry'])
+
+
+# ---------------------------------------------------------------------------
+# 单只股票数据下载
+# ---------------------------------------------------------------------------
+def _fetch_one(code, start_c, end_c):
+    """
+    下载单只股票的全部原始数据。
+    返回 (price_df, pb_df, err_msg)
+    """
+    sym = _sina_symbol(code)
+
+    # 1) 不复权日线：含成交量、成交额、流通股本、换手率
+    raw = None
+    try:
+        raw = _retry(ak.stock_zh_a_hist_sina, symbol=sym, start_date=start_c, end_date=end_c, adjust='')
+    except Exception:  # noqa: BLE001
+        raw = None
+    use_tx = raw is None or raw.empty
+    if use_tx:
+        # 新浪缺数据的极少数股票（如 CDR 689009）：改用腾讯日线兜底
+        raw = _retry(ak.stock_zh_a_hist_tx, symbol=sym, start_date=start_c, end_date=end_c, adjust='')
+        if raw is None or raw.empty:
+            return None, None, '新浪/腾讯不复权日线均为空'
+        raw = raw.copy()
+        raw['date'] = pd.to_datetime(raw['date'])
+        raw = raw.sort_values('date').reset_index(drop=True)
+        for c in ['open', 'high', 'low', 'close', 'volume', 'amount', 'turnover']:
+            raw[c] = pd.to_numeric(raw[c], errors='coerce')
+        # 腾讯不提供流通股本：用 成交量 / 换手率 推算
+        os_est = np.where(raw['turnover'] > 0, raw['volume'] / raw['turnover'], np.nan)
+        raw['outstanding_share'] = os_est
+
+    raw = raw.copy()
+    raw['date'] = pd.to_datetime(raw['date'])
+    raw = raw.sort_values('date')
+    for c in ['open', 'high', 'low', 'close', 'volume', 'amount', 'outstanding_share', 'turnover']:
+        if c not in raw.columns:
+            raw[c] = np.nan
+        raw[c] = pd.to_numeric(raw[c], errors='coerce')
+
+    # 2) 前复权日线（用于价格类因子）
+    qfq = None
+    if not use_tx:
+        try:
+            qfq = _retry(ak.stock_zh_a_hist_sina, symbol=sym, start_date=start_c, end_date=end_c, adjust='qfq')
+        except Exception:  # noqa: BLE001
+            qfq = None
+    if use_tx or qfq is None or qfq.empty:
+        qfq = _retry(ak.stock_zh_a_hist_tx, symbol=sym, start_date=start_c, end_date=end_c, adjust='qfq')
+        if qfq is None or qfq.empty:
+            return None, None, '前复权日线为空'
+    qfq = qfq.copy()
+    qfq['date'] = pd.to_datetime(qfq['date'])
+    for c in ['open', 'high', 'low', 'close']:
+        qfq[c] = pd.to_numeric(qfq[c], errors='coerce')
+    qfq = qfq[['date', 'open', 'high', 'low', 'close']].rename(
+        columns={'open': 'open_qfq', 'high': 'high_qfq', 'low': 'low_qfq', 'close': 'close_qfq'}
+    )
+
+    df = raw[['date', 'open', 'high', 'low', 'close', 'volume', 'amount',
+              'outstanding_share', 'turnover']].merge(qfq, on='date', how='left')
+
+    # 3) 退市股新浪无股本/换手率数据：用腾讯日线 成交量/换手率 推算流通股本，并反推换手率
+    if df['outstanding_share'].isna().all():
+        try:
+            tx = _retry(ak.stock_zh_a_hist_tx, symbol=sym, start_date=start_c, end_date=end_c, adjust='')
+            if tx is not None and not tx.empty:
+                tx = tx.copy()
+                tx['date'] = pd.to_datetime(tx['date'])
+                tx['volume'] = pd.to_numeric(tx['volume'], errors='coerce')
+                tx['turnover'] = pd.to_numeric(tx['turnover'], errors='coerce')
+                tx = tx[(tx['turnover'] > 0) & (tx['volume'] > 0)]
+                tx['_os'] = tx['volume'] / tx['turnover']
+                tx = tx.groupby('date')['_os'].median()
+                df['outstanding_share'] = df['outstanding_share'].fillna(df['date'].map(tx))
+        except Exception:  # noqa: BLE001
+            pass
+    # 用 成交量/流通股本 补齐缺失的换手率（小数口径）
+    os_valid = df['outstanding_share'].where(df['outstanding_share'] > 0)
+    df['turnover'] = df['turnover'].fillna(df['volume'] / os_valid)
+
+    # 4) 市净率（百度股市通，周/双周频历史数据，后续按交易日向前填充）
+    pb_df = None
+    try:
+        pb_raw = _retry(ak.stock_zh_valuation_baidu, symbol=code, indicator=PB_INDICATOR, period='全部', tries=3)
+        if pb_raw is not None and not pb_raw.empty:
+            pb_df = pd.DataFrame({
+                'date': pd.to_datetime(pb_raw['date']),
+                'pb': pd.to_numeric(pb_raw['value'], errors='coerce'),
+            }).dropna()
+            pb_df = pb_df[(pb_df['date'] >= pd.Timestamp(start_c)) & (pb_df['date'] <= pd.Timestamp(end_c))]
+            pb_df = pb_df.drop_duplicates('date').sort_values('date').reset_index(drop=True)
+            if pb_df.empty:
+                pb_df = None
+            else:
+                pb_df.insert(0, 'code', code)
+    except Exception:  # noqa: BLE001
+        pb_df = None
+
+    df.insert(0, 'code', code)
+    return df.reset_index(drop=True), pb_df, None
+
+
+def _fetch_one_safe(code, start_c, end_c):
+    try:
+        return code, _fetch_one(code, start_c, end_c)
+    except Exception as e:  # noqa: BLE001
+        return code, (None, None, f'{type(e).__name__}: {e}')
+
+
+# ---------------------------------------------------------------------------
+# 分块下载（带本地缓存，可断点续传）
+# ---------------------------------------------------------------------------
+def _download_chunks(codes, start_date, end_date, cache_dir):
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    start_c, end_c = _to_yyyymmdd(start_date), _to_yyyymmdd(end_date)
+    price_dir = os.path.join(cache_dir, 'price')
+    pb_dir = os.path.join(cache_dir, 'pb')
+    os.makedirs(price_dir, exist_ok=True)
+    os.makedirs(pb_dir, exist_ok=True)
+
+    chunks = [codes[i:i + CHUNK_SIZE] for i in range(0, len(codes), CHUNK_SIZE)]
+    n_chunks = len(chunks)
+    failed_all = []
+    t_all = time.time()
+    done_cached = 0
+
+    for ci, chunk in enumerate(chunks):
+        pfile = os.path.join(price_dir, f'chunk_{ci:04d}.parquet')
+        bfile = os.path.join(pb_dir, f'chunk_{ci:04d}.parquet')
+        if os.path.exists(pfile) and os.path.exists(bfile):
+            done_cached += 1
+            continue
+
+        t0 = time.time()
+        price_parts, pb_parts, failed = [], [], []
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            futs = [ex.submit(_fetch_one_safe, code, start_c, end_c) for code in chunk]
+            for fut in as_completed(futs):
+                code, (df, pb_df, err) = fut.result()
+                if err:
+                    failed.append((code, err))
+                    continue
+                if df is not None and len(df):
+                    price_parts.append(df)
+                if pb_df is not None and len(pb_df):
+                    pb_parts.append(pb_df)
+
+        price_df = (pd.concat(price_parts, ignore_index=True) if price_parts
+                    else pd.DataFrame(columns=PRICE_COLUMNS))
+        pb_df_all = (pd.concat(pb_parts, ignore_index=True) if pb_parts
+                     else pd.DataFrame(columns=['code', 'date', 'pb']))
+        price_df.to_parquet(pfile, index=False)
+        pb_df_all.to_parquet(bfile, index=False)
+
+        if failed:
+            failed_all.extend(failed)
+            with open(os.path.join(cache_dir, 'failed_codes.txt'), 'a', encoding='utf-8') as f:
+                for code, err in failed:
+                    f.write(f'{code}\t{err}\n')
+
+        elapsed = time.time() - t_all
+        n_done = ci + 1 - done_cached
+        eta = elapsed / max(n_done, 1) * (n_chunks - ci - 1)
+        print(f'  [chunk {ci + 1}/{n_chunks}] {len(chunk)} 只股票, 本块 {time.time() - t0:.1f}s, '
+              f'失败 {len(failed)}, 已用 {elapsed / 60:.1f}min, 预计剩余 {eta / 60:.1f}min', flush=True)
+
+    if failed_all:
+        print(f'  注意：共有 {len(failed_all)} 只股票下载失败，详见 {cache_dir}/failed_codes.txt')
+    return failed_all
+
+
+# ---------------------------------------------------------------------------
+# 面板组装
+# ---------------------------------------------------------------------------
+def _assemble_panels(codes, trade_dates, cache_dir):
+    """
+    读取分块缓存，组装成宽表面板（index=交易日，columns=股票代码）并返回（不落盘）。
+    面板：open/high/low/close(前复权)、volume、amount、turnover_rate(%)、market_cap、bm
+    行业面板不在此构建，而是由 DuckDB 中的 industry_history 在读取时按计入日期时点还原。
+    """
+    print('组装面板数据...')
+    n_d, n_c = len(trade_dates), len(codes)
+    date_idx = pd.DatetimeIndex(trade_dates)
+    col_pos = pd.Index(codes)
+    date_pos = pd.Series(np.arange(n_d), index=date_idx)
+
+    def new_mat():
+        return np.full((n_d, n_c), np.nan, dtype=np.float32)
+
+    mats = {k: new_mat() for k in
+            ['open', 'high', 'low', 'close', 'volume', 'amount', 'turnover_rate',
+             'market_cap', 'close_raw', 'pb']}
+
+    price_dir = os.path.join(cache_dir, 'price')
+    pb_dir = os.path.join(cache_dir, 'pb')
+    files = sorted(f for f in os.listdir(price_dir) if f.endswith('.parquet'))
+    n_files = len(files)
+
+    for fi, fn in enumerate(files):
+        pdf = pd.read_parquet(os.path.join(price_dir, fn))
+        if pdf.empty:
+            continue
+        pdf['date'] = pd.to_datetime(pdf['date'])
+        pdf = pdf[pdf['date'].isin(date_pos.index)]
+        rows = date_pos.reindex(pdf['date']).to_numpy()
+        cols = col_pos.get_indexer(pdf['code'].to_numpy())
+        ok = (rows >= 0) & (cols >= 0)
+        rows, cols = rows[ok], cols[ok]
+        sub = pdf.loc[ok]
+
+        mats['open'][rows, cols] = sub['open_qfq'].to_numpy(dtype=np.float32)
+        mats['high'][rows, cols] = sub['high_qfq'].to_numpy(dtype=np.float32)
+        mats['low'][rows, cols] = sub['low_qfq'].to_numpy(dtype=np.float32)
+        mats['close'][rows, cols] = sub['close_qfq'].to_numpy(dtype=np.float32)
+        mats['volume'][rows, cols] = sub['volume'].to_numpy(dtype=np.float32)
+        mats['amount'][rows, cols] = sub['amount'].to_numpy(dtype=np.float32)
+        # 新浪换手率为小数（0.008351 = 0.8351%），统一转为百分数口径；
+        # 极少数缺失（退市股）用 成交量 / 流通股本 补齐后再乘 100
+        turn = sub['turnover'].to_numpy(dtype=np.float64)
+        vol = sub['volume'].to_numpy(dtype=np.float64)
+        os_arr = sub['outstanding_share'].to_numpy(dtype=np.float64)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            turn_fill = np.where(os_arr > 0, vol / os_arr, np.nan)
+        turn = np.where(np.isnan(turn), turn_fill, turn)
+        mats['turnover_rate'][rows, cols] = (turn * 100).astype(np.float32)
+        # 流通市值 = 流通股本 × 不复权收盘价
+        mcap = sub['outstanding_share'].to_numpy(dtype=np.float64) * sub['close'].to_numpy(dtype=np.float64)
+        mats['market_cap'][rows, cols] = mcap.astype(np.float32)
+        mats['close_raw'][rows, cols] = sub['close'].to_numpy(dtype=np.float32)
+
+        # 市净率：按交易日向前填充（百度估值数据为周/双周频）
+        bfile = os.path.join(pb_dir, fn)
+        if os.path.exists(bfile):
+            bdf = pd.read_parquet(bfile)
+            if not bdf.empty:
+                bdf['date'] = pd.to_datetime(bdf['date'])
+                for code, g in bdf.groupby('code'):
+                    j = col_pos.get_indexer([code])[0]
+                    if j < 0:
+                        continue
+                    s = g.set_index('date')['pb'].astype('float64')
+                    s = s[~s.index.duplicated(keep='last')]
+                    # 与交易日历合并后前向填充
+                    s = s.reindex(s.index.union(date_idx)).sort_index().ffill().reindex(date_idx)
+                    mats['pb'][:, j] = s.to_numpy(dtype=np.float32)
+
+        if (fi + 1) % 20 == 0 or fi + 1 == n_files:
+            print(f'  已组装 {fi + 1}/{n_files} 个分块', flush=True)
+
+    # 账面市值比 BM = 1 / PB（PB<=0 视为无效）；仅在有行情（未停牌）的交易日保留
+    pb = mats.pop('pb')
+    bm = np.where(pb > 0, 1.0 / pb, np.nan).astype(np.float32)
+    bm[~np.isfinite(mats['close'])] = np.nan
+    mats.pop('close_raw')
+
+    panels = {}
+    for key in ['open', 'high', 'low', 'close', 'volume', 'amount', 'turnover_rate', 'market_cap']:
+        panels[key] = pd.DataFrame(mats[key], index=date_idx, columns=col_pos)
+    panels['bm'] = pd.DataFrame(bm, index=date_idx, columns=col_pos)
+
+    # 按列名排序（与原 rqdatac 版本 align_dataframes 的行为保持一致）
+    sorted_cols = sorted(panels['close'].columns.tolist())
+    panels = {k: v.reindex(columns=sorted_cols) for k, v in panels.items()}
+    return panels
+
+
+# ---------------------------------------------------------------------------
+# 主流程
+# ---------------------------------------------------------------------------
+def download_and_save_all_data(start_date=START_DATE, end_date=END_DATE, db_path=DB_PATH):
+    """
+    主函数：下载所有数据、对齐面板并写入 DuckDB。
+    参数：
+        start_date, end_date: 起止日期（str 或 date）
+        db_path: DuckDB 数据库路径（默认 config.DB_PATH = data/market.duckdb）
+    """
+    tag = f'{_to_yyyymmdd(start_date)}_{_to_yyyymmdd(end_date)}'
+    cache_dir = os.path.join(CACHE_DIR, tag)
+    os.makedirs(cache_dir, exist_ok=True)
+
+    # 1) 交易日历
+    print('获取交易日历...')
+    trade_dates = get_trading_dates(start_date, end_date)
+    print(f'  交易日数量：{len(trade_dates)}')
+
+    # 2) 股票列表（含退市）
+    inst = _fetch_instruments(start_date, end_date)
+    codes = inst['order_book_id'].tolist()
+
+    # 3) 行业分类历史（申万宏源，含计入日期，读取时按日期时点还原）
+    industry_long = _fetch_industry_history()
+
+    # 4) 分块下载（带缓存，可断点续传）
+    print(f'开始下载 {len(codes)} 只股票的日线 / 估值数据（{MAX_WORKERS} 线程）...')
+    _download_chunks(codes, start_date, end_date, cache_dir)
+
+    # 5) 组装面板
+    panels = _assemble_panels(codes, trade_dates, cache_dir)
+
+    # 6) 写入 DuckDB（维度表 + bars，均为整体替换、原子更新）
+    print('\n写入 DuckDB 数据库...')
+    store = DataStore(db_path)
+    store.init_schema()
+    store.save_instruments(inst)
+    print(f'  instruments 表已写入：{len(inst)} 只股票')
+    if not industry_long.empty:
+        n = store.save_industry_history(industry_long)
+        print(f'  industry_history 表已写入：{n} 条行业变更记录')
+    store.save_raw_panels(panels, source='akshare')
+    store.close()
+
+    print('全部数据下载、对齐、入库完成！')
+    return db_path
+
+
+# ---------------------------------------------------------------------------
+# 增量更新：行情
+# ---------------------------------------------------------------------------
+ADJ_LOOKBACK_DAYS = 15   # 已有股票增量窗口的回看自然日数（用于复权对账与 PB 衔接）
+ADJ_REL_TOL = 1e-4       # 前复权价变化判定阈值（相对）
+
+
+def _industry_changed_from(old, new):
+    """比较新旧行业历史，返回最早受影响的计入日期（无变化返回 None）。"""
+    cols = ['order_book_id', 'start_date', 'industry_code', 'industry']
+
+    def _norm(df):
+        out = pd.DataFrame(columns=cols) if df is None or len(df) == 0 else df[cols].copy()
+        out['order_book_id'] = out['order_book_id'].astype(str)
+        out['start_date'] = pd.to_datetime(out['start_date'], errors='coerce')
+        out['industry_code'] = out['industry_code'].astype(str)
+        out['industry'] = out['industry'].astype(str)
+        return out
+
+    o, n = _norm(old), _norm(new)
+    if o.empty and n.empty:
+        return None
+    m = o.merge(n, on=['order_book_id', 'start_date'], how='outer',
+                suffixes=('_o', '_n'), indicator=True)
+    diff = m[(m['_merge'] != 'both') |
+             (m['industry_code_o'].fillna('') != m['industry_code_n'].fillna('')) |
+             (m['industry_o'].fillna('') != m['industry_n'].fillna(''))]
+    if diff.empty:
+        return None
+    return pd.Timestamp(diff['start_date'].min())
+
+
+def _build_panels_from_frames(price_data, pb_data, codes, trade_dates,
+                              row_scale=None, bm_seed=None, pb_after=None):
+    """
+    由长表行情 / PB 数据组装宽表面板（增量更新用）。
+
+    参数：
+        price_data: 长表 DataFrame 或 DataFrame 列表（列需含 PRICE_COLUMNS）
+        pb_data: 长表 DataFrame 或 DataFrame 列表（列 code, date, pb）
+        codes: 面板列（股票代码）
+        trade_dates: 面板行（交易日 DatetimeIndex）
+        row_scale: {code: factor}，对前复权 OHLC 乘以该系数（换算为库内复权基准口径）
+        bm_seed: 每只股票在面板起始日之前的 BM 种子（用于 PB 前向填充），Series(index=code)
+        pb_after: 只采用该日期之后（不含）的 PB 点（较早的点已由 bm_seed 体现）
+    返回：
+        面板字典 {open, high, low, close, volume, amount, turnover_rate, market_cap, bm}
+    """
+    date_idx = pd.DatetimeIndex(trade_dates)
+    n_d, n_c = len(date_idx), len(codes)
+    col_pos = pd.Index(codes)
+    date_arr = date_idx.to_numpy(dtype='datetime64[ns]')
+    mats = {k: np.full((n_d, n_c), np.nan, dtype=np.float32) for k in
+            ['open', 'high', 'low', 'close', 'volume', 'amount', 'turnover_rate',
+             'market_cap']}
+
+    if isinstance(price_data, pd.DataFrame):
+        pdf = price_data
+    elif price_data is not None and len(price_data):
+        pdf = pd.concat(price_data, ignore_index=True, copy=False)
+    else:
+        pdf = None
+
+    if pdf is not None and len(pdf) and n_d:
+        d_arr = pd.to_datetime(pdf['date']).to_numpy(dtype='datetime64[ns]')
+        r = np.searchsorted(date_arr, d_arr)
+        np.clip(r, 0, n_d - 1, out=r)
+        ok_d = date_arr[r] == d_arr
+        c_all = col_pos.get_indexer(pdf['code'].to_numpy())
+        ok = ok_d & (c_all >= 0)
+        rows = r[ok]
+        cols = c_all[ok]
+        if row_scale:
+            sc_col = np.array([float(row_scale.get(c, 1.0)) for c in codes], dtype=np.float64)
+            sc = sc_col[cols]
+        else:
+            sc = None
+        for src, dst in [('open_qfq', 'open'), ('high_qfq', 'high'),
+                         ('low_qfq', 'low'), ('close_qfq', 'close')]:
+            v = pd.to_numeric(pdf[src], errors='coerce').to_numpy(dtype=np.float64)[ok]
+            if sc is not None:
+                v = v * sc
+            mats[dst][rows, cols] = v.astype(np.float32)
+        mats['volume'][rows, cols] = pd.to_numeric(
+            pdf['volume'], errors='coerce').to_numpy(dtype=np.float32)[ok]
+        mats['amount'][rows, cols] = pd.to_numeric(
+            pdf['amount'], errors='coerce').to_numpy(dtype=np.float32)[ok]
+        # 换手率统一为百分数口径；缺失时用 成交量 / 流通股本 补齐
+        turn = pd.to_numeric(pdf['turnover'], errors='coerce').to_numpy(dtype=np.float64)[ok]
+        vol = pd.to_numeric(pdf['volume'], errors='coerce').to_numpy(dtype=np.float64)[ok]
+        os_arr = pd.to_numeric(pdf['outstanding_share'], errors='coerce').to_numpy(dtype=np.float64)[ok]
+        raw_close = pd.to_numeric(pdf['close'], errors='coerce').to_numpy(dtype=np.float64)[ok]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            turn_fill = np.where(os_arr > 0, vol / os_arr, np.nan)
+        turn = np.where(np.isnan(turn), turn_fill, turn)
+        mats['turnover_rate'][rows, cols] = (turn * 100).astype(np.float32)
+        # 流通市值 = 流通股本 × 不复权收盘价
+        mats['market_cap'][rows, cols] = (os_arr * raw_close).astype(np.float32)
+
+    # PB：向量化填矩阵（首行放 BM 种子）→ 前向填充 → BM = 1 / PB
+    pb_mat = np.full((n_d + 1, n_c), np.nan, dtype=np.float64)
+    if bm_seed is not None and len(bm_seed):
+        seed = bm_seed.reindex(col_pos).to_numpy(dtype=np.float64)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            pb_mat[0, :] = np.where(seed > 0, 1.0 / seed, np.nan)
+    if isinstance(pb_data, pd.DataFrame):
+        bdf = pb_data
+    elif pb_data is not None and len(pb_data):
+        bdf = pd.concat(pb_data, ignore_index=True, copy=False)
+    else:
+        bdf = None
+    if bdf is not None and len(bdf) and n_d:
+        bd = pd.to_datetime(bdf['date']).to_numpy(dtype='datetime64[ns]')
+        okb = np.ones(len(bdf), dtype=bool)
+        if pb_after is not None:
+            okb &= bd > np.datetime64(pd.Timestamp(pb_after).normalize())
+        # 非交易日的 PB 点向后生效于下一个交易日（与全量构建的前向填充一致）
+        rb = np.searchsorted(date_arr, bd, side='left')
+        cb = col_pos.get_indexer(bdf['code'].to_numpy())
+        okb &= (rb < n_d) & (cb >= 0)
+        if okb.any():
+            tmp = pd.DataFrame({
+                'r': rb[okb], 'c': cb[okb],
+                'pb': pd.to_numeric(bdf['pb'], errors='coerce').to_numpy(dtype=np.float64)[okb],
+                'd': bd[okb],
+            }).dropna(subset=['pb']).sort_values('d', kind='stable')
+            tmp = tmp.drop_duplicates(subset=['r', 'c'], keep='last')
+            pb_mat[tmp['r'].to_numpy() + 1, tmp['c'].to_numpy()] = tmp['pb'].to_numpy()
+    pb_arr = pd.DataFrame(pb_mat).ffill().to_numpy()[1:]
+    bm = np.where(pb_arr > 0, 1.0 / pb_arr, np.nan).astype(np.float32)
+    bm[~np.isfinite(mats['close'])] = np.nan
+
+    panels = {k: pd.DataFrame(mats[k], index=date_idx, columns=col_pos)
+              for k in ['open', 'high', 'low', 'close', 'volume', 'amount', 'turnover_rate',
+                        'market_cap']}
+    panels['bm'] = pd.DataFrame(bm, index=date_idx, columns=col_pos)
+    return panels
+
+
+def _items_signature(items, end_c):
+    """一组下载条目（代码 + 起始日期）与结束日期的指纹，用于校验分块缓存是否可复用。"""
+    h = hashlib.sha1()
+    h.update(str(end_c).encode())
+    for code, start_c in items:
+        h.update(f'|{code}:{start_c}'.encode())
+    return h.hexdigest()
+
+
+def _download_items(items, end_c, group_dir, workers, label):
+    """
+    分块下载一组 (code, start_c) 条目，缓存到 group_dir/{price,pb}/chunk_XXXX.parquet（可断点续传）。
+
+    缓存通过 group_dir/manifest.json 中的条目指纹校验：当条目集合（代码列表 / 起始日期 / 结束日期）
+    与上次不一致时（例如上次调试只限制了部分股票、或目标日期已变化），自动清空旧分块重新下载，
+    避免复用到与本次条目不对应的陈旧分块造成数据缺口。
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    price_dir = os.path.join(group_dir, 'price')
+    pb_dir = os.path.join(group_dir, 'pb')
+    os.makedirs(price_dir, exist_ok=True)
+    os.makedirs(pb_dir, exist_ok=True)
+
+    sig = _items_signature(items, end_c)
+    manifest_path = os.path.join(group_dir, 'manifest.json')
+    old_sig = None
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding='utf-8') as f:
+                old_sig = json.load(f).get('signature')
+        except Exception:  # noqa: BLE001
+            old_sig = None
+    if old_sig != sig:
+        if old_sig is not None:
+            print(f'  [{label}] 缓存条目与本次不一致，清空旧分块后重新下载开始', flush=True)
+        for d in (price_dir, pb_dir):
+            for fn in os.listdir(d):
+                if fn.endswith('.parquet'):
+                    os.remove(os.path.join(d, fn))
+        failed_txt = os.path.join(group_dir, 'failed_codes.txt')
+        if os.path.exists(failed_txt):
+            os.remove(failed_txt)
+        with open(manifest_path, 'w', encoding='utf-8') as f:
+            json.dump({'signature': sig, 'end_c': str(end_c), 'n_items': len(items),
+                       'first_items': [f'{c}:{s}' for c, s in items[:5]]},
+                      f, ensure_ascii=False)
+
+    chunks = [items[i:i + CHUNK_SIZE] for i in range(0, len(items), CHUNK_SIZE)]
+    n_chunks = len(chunks)
+    failed_all = []
+    t_all = time.time()
+    cached = 0
+    for ci, chunk in enumerate(chunks):
+        pfile = os.path.join(price_dir, f'chunk_{ci:04d}.parquet')
+        bfile = os.path.join(pb_dir, f'chunk_{ci:04d}.parquet')
+        if os.path.exists(pfile) and os.path.exists(bfile):
+            cached += 1
+            continue
+        t0 = time.time()
+        price_parts, pb_parts, failed = [], [], []
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = [ex.submit(_fetch_one_safe, code, start_c, end_c) for code, start_c in chunk]
+            for fut in as_completed(futs):
+                code, (df, pb_df, err) = fut.result()
+                if err:
+                    failed.append((code, err))
+                    continue
+                if df is not None and len(df):
+                    price_parts.append(df)
+                if pb_df is not None and len(pb_df):
+                    pb_parts.append(pb_df)
+        price_df = (pd.concat(price_parts, ignore_index=True) if price_parts
+                    else pd.DataFrame(columns=PRICE_COLUMNS))
+        pb_df_all = (pd.concat(pb_parts, ignore_index=True) if pb_parts
+                     else pd.DataFrame(columns=['code', 'date', 'pb']))
+        price_df.to_parquet(pfile, index=False)
+        pb_df_all.to_parquet(bfile, index=False)
+        if failed:
+            failed_all.extend(failed)
+            with open(os.path.join(group_dir, 'failed_codes.txt'), 'a', encoding='utf-8') as f:
+                for code, err in failed:
+                    f.write(f'{code}\t{err}\n')
+        elapsed = time.time() - t_all
+        n_done = ci + 1 - cached
+        eta = elapsed / max(n_done, 1) * (n_chunks - ci - 1)
+        print(f'  [{label} {ci + 1}/{n_chunks}] {len(chunk)} 只, 本块 {time.time() - t0:.1f}s, '
+              f'失败 {len(failed)}, 已用 {elapsed / 60:.1f}min, 预计剩余 {eta / 60:.1f}min',
+              flush=True)
+    if failed_all:
+        print(f'  注意：{label} 组共有 {len(failed_all)} 只股票下载失败，'
+              f'详见 {group_dir}/failed_codes.txt')
+    return failed_all
+
+
+def _load_cached_frames(group_dir):
+    """读取 _download_items 的缓存分块，返回 (price_frames, pb_frames)。"""
+    price_frames, pb_frames = [], []
+    pdir, bdir = os.path.join(group_dir, 'price'), os.path.join(group_dir, 'pb')
+    if not os.path.isdir(pdir):
+        return price_frames, pb_frames
+    for fn in sorted(f for f in os.listdir(pdir) if f.endswith('.parquet')):
+        df = pd.read_parquet(os.path.join(pdir, fn))
+        if len(df):
+            price_frames.append(df)
+        bf = os.path.join(bdir, fn)
+        if os.path.exists(bf):
+            bdf = pd.read_parquet(bf)
+            if len(bdf):
+                pb_frames.append(bdf)
+    return price_frames, pb_frames
+
+
+def update_market_data(end_date=None, db_path=DB_PATH, max_existing=None, max_new=None,
+                       workers=None, verbose=True):
+    """
+    增量更新行情数据（bars / instruments / industry_history / calendar）。
+
+    流程：
+      1. 读取库内最后交易日 last_date，目标区间 (last_date, end_date]（默认 end_date=今天）
+      2. 刷新股票列表（识别新上市、新退市）与申万行业分类历史，整体更新维度表
+      3. 已有股票：仅下载 [last_date - ADJ_LOOKBACK_DAYS, end_date] 的窗口行情（含重叠日）
+         新上市股票：从上市日（或 START_DATE）起全量下载
+      4. 复权对账：用重叠日的前复权收盘价与库内存储价比较，得到新的复权归一化系数
+         （期间发生除权除息/送转时该系数变化），新交易日行情按新系数换算后入库；
+         历史行不重写，读取时由 adjust_scale 统一换算回最新前复权口径
+      5. 组装增量面板，事务内追加写入 bars（新上市股票整体替换其历史），更新日历与元信息
+
+    参数：
+        end_date: 目标结束日期（str / date / Timestamp），默认今天
+        db_path: DuckDB 路径
+        max_existing / max_new: 调试用，限制参与更新的已有 / 新上市股票数量
+        workers: 并发线程数，默认 MAX_WORKERS
+    返回：
+        统计信息 dict（updated=False 表示无需更新）
+    """
+    store = DataStore(db_path)
+    try:
+        store.init_schema()
+        last_ts = store.bar_bounds()[1]
+        if last_ts is None:
+            raise RuntimeError('bars 表为空：请先执行全量下载 `python -m src.data_loader`')
+        last_ts = pd.Timestamp(last_ts).normalize()
+        end_ts = (pd.Timestamp(end_date).normalize() if end_date is not None
+                  else pd.Timestamp.today().normalize())
+        if end_ts <= last_ts:
+            if verbose:
+                print(f'库内行情已更新至 {last_ts:%Y-%m-%d}，无需增量更新。')
+            return {'updated': False, 'last_date': str(last_ts.date()), 'new_dates': 0}
+
+        # 1) 新交易日
+        cal_new = get_trading_dates(
+            (last_ts + pd.Timedelta(days=1)).strftime('%Y-%m-%d'), end_ts.strftime('%Y-%m-%d'))
+        if len(cal_new) == 0:
+            if verbose:
+                print('区间内没有新的交易日。')
+            return {'updated': False, 'last_date': str(last_ts.date()), 'new_dates': 0}
+        if verbose:
+            print(f'增量行情：库内最后交易日 {last_ts:%Y-%m-%d} → 目标 {end_ts:%Y-%m-%d}，'
+                  f'待更新交易日 {len(cal_new)} 个')
+
+        # 2) 股票列表（含新上市 / 新退市）
+        inst_old = store.load_instruments()
+        old_ids = set(inst_old['order_book_id'])
+        inst_new = _fetch_instruments(START_DATE, end_ts)
+        new_ids = sorted(set(inst_new['order_book_id']) - old_ids)
+        removed = sorted(old_ids - set(inst_new['order_book_id']))
+        if removed:
+            keep_old = inst_old[inst_old['order_book_id'].isin(removed)]
+            inst_new = (pd.concat([inst_new, keep_old], ignore_index=True)
+                        .sort_values('order_book_id').reset_index(drop=True))
+            print(f'  警告：新列表缺少 {len(removed)} 只旧股票，已保留旧记录：{removed[:10]}')
+
+        # 3) 行业分类历史
+        ind_old = store.load_industry_history()
+        ind_new = _fetch_industry_history()
+        ind_from = _industry_changed_from(ind_old, ind_new)
+
+        # 4) 待更新代码
+        listed = inst_new['listed_date']
+        delisted = inst_new['delisted_date']
+        active = (listed <= end_ts) & (delisted.isna() | (delisted > last_ts))
+        exist_ids = sorted(set(inst_new.loc[active, 'order_book_id']) - set(new_ids))
+        if max_existing is not None:
+            exist_ids = exist_ids[:int(max_existing)]
+        if max_new is not None:
+            new_ids = new_ids[:int(max_new)]
+        if verbose:
+            print(f'  已有股票 {len(exist_ids)} 只（窗口回看），'
+                  f'新上市股票 {len(new_ids)} 只（全量）')
+
+        # 5) 下载（分块缓存，可断点续传）
+        win_start = last_ts - pd.Timedelta(days=ADJ_LOOKBACK_DAYS)
+        win_start_c, end_c = _to_yyyymmdd(win_start), _to_yyyymmdd(end_ts)
+        cache_dir = os.path.join(CACHE_DIR, f'inc_{last_ts:%Y%m%d}_{end_ts:%Y%m%d}')
+        workers = int(workers or MAX_WORKERS)
+        print(f'下载已有股票增量窗口 {win_start:%Y-%m-%d} ~ {end_ts:%Y-%m-%d} ...')
+        if exist_ids:
+            _download_items([(c, win_start_c) for c in exist_ids], end_c,
+                            os.path.join(cache_dir, 'existing'), workers, 'exist')
+        if new_ids:
+            inst_idx = inst_new.set_index('order_book_id')
+            new_items = []
+            for c in new_ids:
+                ld = inst_idx.at[c, 'listed_date']
+                s = pd.Timestamp(ld) if pd.notna(ld) else pd.Timestamp(START_DATE)
+                s = max(s.normalize(), pd.Timestamp(START_DATE))
+                new_items.append((c, _to_yyyymmdd(s)))
+            print(f'下载新上市股票全量历史（{len(new_items)} 只）...')
+            _download_items(new_items, end_c, os.path.join(cache_dir, 'replace'),
+                            workers, 'new')
+
+        # 6) 复权对账：stored_close = 最新前复权 * scale_prev；ratio = stored / fetched = 新 scale
+        exist_price, exist_pb = _load_cached_frames(os.path.join(cache_dir, 'existing'))
+        exist_price_df = (pd.concat(exist_price, ignore_index=True, copy=False)
+                          if exist_price else pd.DataFrame(columns=PRICE_COLUMNS))
+        del exist_price
+        exist_pb_df = (pd.concat(exist_pb, ignore_index=True, copy=False)
+                       if exist_pb else pd.DataFrame(columns=['code', 'date', 'pb']))
+        del exist_pb
+        con = store.connect()
+        stored_close = con.execute(
+            'SELECT order_book_id, trade_date, close FROM bars '
+            'WHERE trade_date >= CAST(? AS DATE) AND trade_date <= CAST(? AS DATE) '
+            'AND close IS NOT NULL', [str(win_start.date()), str(last_ts.date())]).df()
+        ratio_map = {}
+        if len(exist_price_df) and len(stored_close):
+            stored_close['trade_date'] = pd.to_datetime(stored_close['trade_date'])
+            pdate = pd.to_datetime(exist_price_df['date'])
+            pm = (pdate <= last_ts) & exist_price_df['close_qfq'].notna()
+            ep = pd.DataFrame({
+                'code': exist_price_df.loc[pm, 'code'].to_numpy(),
+                'date': pdate[pm].to_numpy(),
+                'close_qfq': exist_price_df.loc[pm, 'close_qfq'].astype(float).to_numpy(),
+            })
+            m = ep.merge(stored_close, left_on=['code', 'date'],
+                         right_on=['order_book_id', 'trade_date'], how='inner')
+            if len(m):
+                m = m.sort_values(['code', 'date']).drop_duplicates('code', keep='last')
+                ratio = (m['close'].astype(float) /
+                         m['close_qfq'].astype(float).replace(0, np.nan))
+                ratio_map = dict(zip(m['code'], ratio.dropna()))
+        # BM 种子：库内最近 90 天内每只股票最后一个非空 BM（PB 前向填充的起点）
+        seed_df = con.execute(
+            'SELECT order_book_id, arg_max(bm, trade_date) AS bm FROM bars '
+            'WHERE trade_date >= CAST(? AS DATE) AND trade_date <= CAST(? AS DATE) '
+            'AND bm IS NOT NULL GROUP BY order_book_id',
+            [str((last_ts - pd.Timedelta(days=90)).date()), str(last_ts.date())]).df()
+        bm_seed = (seed_df.set_index('order_book_id')['bm'].astype(float)
+                   if len(seed_df) else None)
+
+        scale_old = store.get_adjust_scale()
+        row_scale, new_scales = {}, {}
+        adjusted_codes = []
+        for code in exist_ids:
+            s_prev = float(scale_old.get(code, 1.0))
+            r = ratio_map.get(code)
+            if r is not None and pd.notna(r) and abs(float(r) / s_prev - 1.0) > ADJ_REL_TOL:
+                s_new = float(r)
+                adjusted_codes.append(code)
+            else:
+                s_new = s_prev
+            row_scale[code] = s_new
+            if code in scale_old or s_new != 1.0:
+                new_scales[code] = s_new
+        for code in new_ids:
+            new_scales[code] = 1.0
+        if verbose and exist_ids:
+            print(f'  复权对账：可对账 {len(ratio_map)} / {len(exist_ids)} 只，'
+                  f'检测到复权基准变化 {len(adjusted_codes)} 只')
+
+        # 7) 组装新增交易日面板（已有股票）
+        dates_new = pd.DatetimeIndex(cal_new)
+        panels_new = _build_panels_from_frames(
+            exist_price_df, exist_pb_df, exist_ids, dates_new,
+            row_scale=row_scale, bm_seed=bm_seed, pb_after=last_ts)
+        del exist_price_df, exist_pb_df
+        has_data = panels_new['close'].notna().any(axis=1).to_numpy() if len(exist_ids) else np.zeros(len(dates_new), bool)
+        if not has_data.any():
+            print('  警告：未获取到任何新交易日行情（数据源可能尚未更新），本次不做写入。')
+            return {'updated': False, 'last_date': str(last_ts.date()), 'new_dates': 0,
+                    'reason': 'no_new_data'}
+        if not has_data.all():
+            keep_dates = dates_new[has_data]
+            panels_new = {k: v.loc[keep_dates] for k, v in panels_new.items()}
+            dates_new = keep_dates
+
+        # 8) 新上市股票：全量历史面板
+        rep_panels = {}
+        if new_ids:
+            rep_price, rep_pb = _load_cached_frames(os.path.join(cache_dir, 'replace'))
+            dates_full = store.get_trading_dates().append(dates_new).unique().sort_values()
+            rep_panels = _build_panels_from_frames(rep_price, rep_pb, new_ids, dates_full)
+
+        # 9) 入库：维度表整体刷新 + bars 增量追加
+        if verbose:
+            print('写入 DuckDB（增量）...')
+        store.save_instruments(inst_new)
+        if not ind_new.empty:
+            store.save_industry_history(ind_new)
+        stats = store.append_raw_panels(panels_new, replace_panels=rep_panels,
+                                        scales=new_scales,
+                                        source='akshare(增量)', verbose=verbose)
+
+        # 行业历史修订影响已存储因子时，记录因子重算起点（供因子增量更新使用）
+        if ind_from is not None:
+            factor_end = store.factor_bounds()[1]
+            if factor_end is not None and ind_from <= factor_end:
+                old_hint = store.get_meta().get('factor_recompute_from')
+                hint = ind_from
+                if old_hint:
+                    hint = min(hint, pd.Timestamp(old_hint))
+                con.execute(
+                    'INSERT INTO meta (key, value) VALUES (?, ?) '
+                    'ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+                    ['factor_recompute_from', str(hint.date())]).fetchall()
+
+        info = {
+            'updated': True,
+            'last_date_before': str(last_ts.date()),
+            'end_date': str(end_ts.date()),
+            'new_dates': int(len(dates_new)),
+            'new_start': str(dates_new.min().date()),
+            'new_end': str(dates_new.max().date()),
+            'existing_codes': len(exist_ids),
+            'new_codes': len(new_ids),
+            'adjusted_codes': len(adjusted_codes),
+            'industry_changed_from': str(ind_from.date()) if ind_from is not None else None,
+            **stats,
+        }
+        if verbose:
+            print(f"行情增量更新完成：新增 {info['new_dates']} 个交易日"
+                  f"（{info['new_start']} ~ {info['new_end']}），"
+                  f"入库 {stats['rows_inserted']:,} 行，新上市 {len(new_ids)} 只，"
+                  f"复权基准变化 {len(adjusted_codes)} 只")
+        return info
+    finally:
+        store.close()
+
+
+if __name__ == '__main__':
+    # 示例用法：python -m src.data_loader
+    download_and_save_all_data(START_DATE, END_DATE, DB_PATH)

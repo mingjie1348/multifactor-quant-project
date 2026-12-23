@@ -1,0 +1,9 @@
+akshare>=1.20
+duckdb>=1.1
+pandas
+numpy
+matplotlib
+seaborn
+scipy
+tqdm
+pyarrow
