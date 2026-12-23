@@ -9,9 +9,9 @@ name: 每日全自动研究 & Pages 发布
 # 4. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
 # 5. 仅在 GitHub 云端运行，不需要本地电脑开机。
 
+# 说明：GitHub 云端访问 AKShare 国内数据源时延高且易超时，因此定时全量暂不启用；
+# 日常由 publish_pages.yml 自动发布本地更新后的 results/，本工作流用于手动云端重算。
 on:
-  schedule:
-    - cron: "30 9 * * 1-5"   # 09:30 UTC = 北京 17:30（周一至周五，A股收盘后）
   workflow_dispatch:
     inputs:
       full_rebuild:
@@ -30,7 +30,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: daily-research-pages
+  group: pages
   cancel-in-progress: false
 
 env:

@@ -1,0 +1,55 @@
+name: 发布 Pages（静态报告）
+
+# 轻量发布链路：直接用仓库 results/ 构建静态站点并部署，秒级完成、不依赖在线数据源。
+# 与 daily_research.yml 互斥：cloud 全量重算失败时不会覆盖线上 Pages；
+# 手动或推送 results/ 后可用本工作流立即发布/更新线上报告。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "results/**"
+      - "README.md"
+      - "scripts/build_pages.py"
+      - ".github/workflows/publish_pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 构建静态站点
+        run: python scripts/build_pages.py --out site
+      - name: 校验产物
+        run: |
+          test -s site/index.html
+          test -s site/results/trend_breakout_v2/report.html
+          test -f site/.nojekyll
+          echo "SITE_SIZE=$(du -sh site | cut -f1)"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
