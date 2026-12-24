@@ -5,7 +5,7 @@
     python3 scripts/build_pages.py --out site
 
 设计目标：
-- 首页以「每日预测股票结果」为主：同时展示主策略 V3.0 与成长板块策略（创业板 + 中小板 · Top5）两套独立策略的预测清单与绩效；
+- 首页以「每日预测股票结果」为主：同时展示主策略 V3.1（Walk-Forward 滚动权重）与成长板块策略 V1.1（创业板 + 中小板 · Top5）两套独立策略的预测清单与绩效；
 - 只打包 results/ 下的报告（html/png/csv/json），绝不触碰 data/ 下的 DuckDB 与缓存；
 - 无外部 CDN/JS 依赖，离线可查看；
 - 若 results/ 为空则失败退出，避免空产物覆盖线上已发布的 Pages。
@@ -198,13 +198,13 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
 __ALERT_BANNER__
 <h2>本期预测概览</h2>
 <div class="cards">__CARDS__</div>
-<h2>预测股票结果（主策略 V3.0 · Top 10）</h2>
+<h2>预测股票结果（主策略 V3.1 · Walk-Forward 权重 · Top 10）</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>#</th><th>代码</th><th>名称</th><th>板块</th><th>综合分</th><th>共振</th>
 <th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th>
 <th>负偏度</th><th>波动收缩</th><th>成交额(亿)</th><th>市值(亿)</th>
 </tr></thead><tbody>__PREDICTION_ROWS__</tbody></table></div>
-<p class="note">按综合得分降序；选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所；「共振」为三维共振信号标记；20 日涨幅与距 60 日高点采用 A 股习惯（红涨绿跌）。</p>
+<p class="note">按综合得分降序；选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所；「共振」为三维共振信号标记；20 日涨幅与距 60 日高点采用 A 股习惯（红涨绿跌）。因子权重由 Walk-Forward 滚动 ICIR 逐期确定（回看 36 期、最少 24 期、单因子上限 25%、预热等权），不使用未来数据。</p>
 <p class="note">本期板块分布：<b>__BOARD_NOTE__</b></p>
 __MAIN_TIMING_NOTE__
 <h2>主策略绩效（样本内 2013–2023 / 样本外 2024–至今）</h2>
@@ -283,6 +283,7 @@ def render_growth_section(gpred: dict, gsummary: dict, files: list[str]) -> str:
     return (
         '<h2>成长板块策略 · 每日预测结果（创业板 + 中小板 · Top5）</h2>'
         '<p class="note">独立策略：成长池为创业板（300/301/302）+ 中小板（002/003），沿用同一套 8 因子打分，'
+        '权重在成长池内按 Walk-Forward 滚动 ICIR 逐期确定（回看 36 期、最少 24 期、单因子上限 15%、预热等权）；'
         '综合分 Top5 等权、10 日调仓；并以成长板块等权指数 MA20 做板块择时（跌破则空仓）。</p>'
         f'<div class="cards">{cards}</div>'
         f'<p class="note" style="margin-top:12px;padding:10px 12px;border-radius:8px;'
@@ -322,7 +323,7 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict,
     trig_txt = pct(trig) if trig is not None else "—"
 
     cards = "".join([
-        card("预测股票数", str(len(rows)), "主策略 V3.0 · 收盘信号"),
+        card("预测股票数", str(len(rows)), "主策略 V3.1 · 收盘信号"),
         card("主策略风控择时", "通过" if timing_ok else "未通过",
              f"全A等权{tw}日 {trig_txt} · 阈值 {pct(thr, 0)}"),
         card("三维共振", str(resonance_n), "多维度同时触发"),

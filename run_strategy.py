@@ -1,5 +1,5 @@
 """
-主策略（V3.0 + 急跌熔断择时）全量回测、因子检验与每日预测清单输出
+主策略（V3.1：Walk-Forward 滚动权重 + 急跌熔断择时）全量回测、因子检验与每日预测清单输出
 运行：python3 run_strategy.py   （或 python3 main.py）
 """
 from __future__ import annotations
@@ -15,10 +15,10 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
-    START_EVAL, IS_END, OOS_START, CFG, FACTOR_GROUPS, load_panels, cs_rank_z,
-    build_inst_info, universe_at, simulate, performance, yearly_returns,
-    excess_stats, compute_factors, composite_score, evaluate_factors, select_stocks,
-    board_of, timing_signal,
+    START_EVAL, IS_END, OOS_START, CFG, FACTOR_GROUPS, FACTOR_NAMES, WF_CFG,
+    load_panels, cs_rank_z, build_inst_info, universe_at, simulate, performance,
+    yearly_returns, excess_stats, compute_factors, composite_score, evaluate_factors,
+    select_stocks, board_of, timing_signal, factor_ic_table, walk_forward_weights,
 )
 
 OUT_DIR = os.path.join(RESULTS_DIR, 'trend_breakout_v2')
@@ -68,16 +68,27 @@ def run():
     inst = build_inst_info()
     cfg = dict(CFG)
     u_cache = {}
+    last = pd.Timestamp(dates[-1])
     rebal_dates = rebalance_schedule(dates, START_EVAL, cfg['freq'])
+    decision_dates = sorted(set(list(rebal_dates) + [last]))
     rb_is = [d for d in rebal_dates if d <= pd.Timestamp(IS_END)]
     rb_oos = [d for d in rebal_dates if d >= pd.Timestamp(OOS_START)]
     print(f'  {len(dates)} 交易日，{len(rebal_dates)} 调仓日（IS {len(rb_is)} / OOS {len(rb_oos)}），'
           f'用时 {time.time()-t0:.1f}s', flush=True)
 
-    print('2/5 计算主策略因子群与 IC/IR...', flush=True)
+    print('2/5 计算主策略因子群、Walk-Forward 权重与 IC/IR...', flush=True)
     f = compute_factors(raw)
-    z = {k: cs_rank_z(v) for k, v in f.items()}
-    comp = composite_score(z)
+    # 仅需在决策日计算截面 rank-z，减少内存
+    z = {k: cs_rank_z(f[k].loc[decision_dates]) for k in FACTOR_NAMES}
+    ic_table = factor_ic_table(f, raw, rebal_dates, cfg['hold'])
+    wf = walk_forward_weights(ic_table, decision_dates, dates, cfg['hold'], WF_CFG)
+    wf.to_csv(os.path.join(OUT_DIR, 'wf_weights.csv'), index_label='date', float_format='%.6f')
+    wf_latest = wf.loc[last]
+    wf_avg = wf.mean()
+    print(f'  Walk-Forward 权重（{WF_CFG["method"]}, 回看 {WF_CFG["window"]} 期, 最少 '
+          f'{WF_CFG["min_periods"]} 期, 上限 {WF_CFG["max_weight"]:.0%}）最新：'
+          + ', '.join(f'{k} {wf_latest[k]:.1%}' for k in FACTOR_NAMES), flush=True)
+    comp = composite_score(z, wf)
     ic_is = evaluate_factors(f, raw, rb_is, cfg['hold'])
     ic_oos = evaluate_factors(f, raw, rb_oos, cfg['hold'])
     ic_is.to_csv(os.path.join(OUT_DIR, 'factor_eval_insample.csv'), index=False)
@@ -198,12 +209,38 @@ def run():
         'last_ma': last_ma,
     }
 
+    factor_meta = {}
+    for k, (family, desc) in FACTOR_GROUPS.items():
+        factor_meta[k] = {
+            'family': family, 'desc': desc,
+            'weight': float(wf_latest[k]),       # 最新交易日权重（兼容旧字段名）
+            'latest_weight': float(wf_latest[k]),
+            'avg_weight': float(wf_avg[k]),
+            'min_weight': float(wf[k].min()),
+            'max_weight': float(wf[k].max()),
+        }
+    weighting = {
+        'type': 'walk_forward_rolling_icir',
+        'method': WF_CFG['method'],
+        'window': int(WF_CFG['window']),
+        'min_periods': int(WF_CFG['min_periods']),
+        'max_weight': float(WF_CFG['max_weight']),
+        'fallback': 'equal_weight',
+        'rule': (f'每个调仓日仅使用已到期的历史 {WF_CFG["window"]} 期（至少 '
+                 f'{WF_CFG["min_periods"]} 期）10 日持有 Rank IC 计算 ICIR；'
+                 f'正部归一化并限制单因子上限 {WF_CFG["max_weight"]:.0%}；'
+                 f'不足 {WF_CFG["min_periods"]} 期等权预热。'),
+        'latest_date': str(last.date()),
+        'latest_weights': {k: float(wf_latest[k]) for k in FACTOR_NAMES},
+        'avg_weights': {k: float(wf_avg[k]) for k in FACTOR_NAMES},
+        'weight_turnover': float(wf.diff().abs().sum(axis=1).mean() / 2),
+    }
     summary = {
         'data_range': [str(dates[0].date()), str(dates[-1].date())],
         'n_dates': len(dates), 'n_rebalance': len(rebal_dates), 'cfg': cfg,
         'timing': timing_summary,
-        'factor_groups': {k: {'family': v[0], 'desc': v[1], 'weight': v[2]}
-                          for k, v in FACTOR_GROUPS.items()},
+        'weighting': weighting,
+        'factor_groups': factor_meta,
         'ic_insample': ic_is.to_dict('records'), 'ic_oos': ic_oos.to_dict('records'),
         'performance': perf, 'segments': seg, 'excess': excess,
         'sensitivity': sens, 'main_turnover': main['turnover'],

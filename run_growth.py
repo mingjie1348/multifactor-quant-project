@@ -1,11 +1,13 @@
 """
-成长板块策略（创业板 + 中小板）独立回测、因子检验与每日预测清单输出
-====================================================================
+成长板块策略（V1.1：Walk-Forward 滚动权重 + MA20 择时）
+====================================================
 运行：python3 run_growth.py
 
-策略要点（与主策略共用 8 因子/回测引擎，但股票池、持仓数与风控独立）：
+策略要点（与主策略共用 8 因子定义/回测引擎，但股票池、持仓数、权重上限与风控独立）：
   - 股票池：创业板（300/301/302）+ 中小板（002/003），剔除 ST/退市/次新/低价/低流动性/触板；
   - 形态条件：同主策略（趋势基底 + 贴近 60 日高点 + VCP 收缩 + 同板块波动中位数 + 不追高）；
+  - 权重：在成长池内按 Walk-Forward 滚动 ICIR 逐期确定（回看 36 期、最少 24 期、单因子上限 15%、
+          预热等权），替代 V1.0 固定权重；不使用未来数据；
   - 持仓：综合分 Top 5 等权（成长池 alpha 更集中，Top5 明显优于 Top10）；
   - 择时：成长板块等权指数收盘 > 其 MA20 才开新仓，否则空仓（压制成长板块回撤）；
   - 交易：T 日收盘信号 → T+1 开盘买入 → 持有 10 日 → 开盘卖出，双边成本同主策略。
@@ -24,9 +26,11 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
-    START_EVAL, IS_END, OOS_START, CFG, GROWTH_CFG, GROWTH_PREFIX, FACTOR_GROUPS, load_panels, cs_rank_z,
+    START_EVAL, IS_END, OOS_START, CFG, GROWTH_CFG, GROWTH_WF_CFG, GROWTH_PREFIX,
+    FACTOR_GROUPS, FACTOR_NAMES, load_panels, cs_rank_z,
     build_inst_info, universe_at, simulate, performance, yearly_returns, excess_stats,
     compute_factors, composite_score, evaluate_factors, select_stocks, board_of, growth_pool,
+    factor_ic_table, walk_forward_weights,
 )
 
 OUT_DIR = os.path.join(RESULTS_DIR, 'growth_board')
@@ -78,20 +82,30 @@ def run():
     inst = build_inst_info()
     cfg = dict(GROWTH_CFG)
     u_cache = {}
+    last = pd.Timestamp(dates[-1])
     pool = growth_pool(raw['close'].columns)
     pool_cols = pool[pool].index
 
     rebal_dates = rebalance_schedule(dates, START_EVAL, cfg['freq'])
+    decision_dates = sorted(set(list(rebal_dates) + [last]))
     rb_is = [d for d in rebal_dates if d <= pd.Timestamp(IS_END)]
     rb_oos = [d for d in rebal_dates if d >= pd.Timestamp(OOS_START)]
     print(f'  {len(dates)} 交易日，{len(rebal_dates)} 调仓日（IS {len(rb_is)} / OOS {len(rb_oos)}），'
           f'成长池 {int(pool.sum())} 只（创业板 {int(pool_cols.str.startswith(("300", "301", "302")).sum())} / '
           f'中小板 {int(pool_cols.str.startswith(("002", "003")).sum())}），用时 {time.time()-t0:.1f}s', flush=True)
 
-    print('2/6 计算 8 因子与成长池内 IC/IR...', flush=True)
+    print('2/6 计算 8 因子、成长池内 Walk-Forward 权重与 IC/IR...', flush=True)
     f = compute_factors(raw)
-    z = {k: cs_rank_z(v) for k, v in f.items()}
-    comp = composite_score(z)
+    z = {k: cs_rank_z(f[k].loc[decision_dates]) for k in FACTOR_NAMES}
+    ic_table = factor_ic_table(f, raw, rebal_dates, cfg['hold'], cols=pool_cols)
+    wf = walk_forward_weights(ic_table, decision_dates, dates, cfg['hold'], GROWTH_WF_CFG)
+    wf.to_csv(os.path.join(OUT_DIR, 'wf_weights.csv'), index_label='date', float_format='%.6f')
+    wf_latest = wf.loc[last]
+    wf_avg = wf.mean()
+    print(f'  Walk-Forward 权重（成长池内 ICIR, 回看 {GROWTH_WF_CFG["window"]} 期, 最少 '
+          f'{GROWTH_WF_CFG["min_periods"]} 期, 上限 {GROWTH_WF_CFG["max_weight"]:.0%}）最新：'
+          + ', '.join(f'{k} {wf_latest[k]:.1%}' for k in FACTOR_NAMES), flush=True)
+    comp = composite_score(z, wf)
     # 因子本身不依赖股票池，IC 检验时仅保留成长池列（截面在成长池内排序）
     ic_is = evaluate_factors(f, raw, rb_is, cfg['hold'], cols=pool_cols)
     ic_oos = evaluate_factors(f, raw, rb_oos, cfg['hold'], cols=pool_cols)
@@ -200,8 +214,35 @@ def run():
     nav_df['timing_ok'] = timing_ok.astype(int)
     nav_df.to_csv(os.path.join(OUT_DIR, 'nav_curves.csv'))
 
+    factor_meta = {}
+    for k, (family, desc) in FACTOR_GROUPS.items():
+        factor_meta[k] = {
+            'family': family, 'desc': desc,
+            'weight': float(wf_latest[k]),
+            'latest_weight': float(wf_latest[k]),
+            'avg_weight': float(wf_avg[k]),
+            'min_weight': float(wf[k].min()),
+            'max_weight': float(wf[k].max()),
+        }
+    weighting = {
+        'type': 'walk_forward_rolling_icir',
+        'method': GROWTH_WF_CFG['method'],
+        'window': int(GROWTH_WF_CFG['window']),
+        'min_periods': int(GROWTH_WF_CFG['min_periods']),
+        'max_weight': float(GROWTH_WF_CFG['max_weight']),
+        'fallback': 'equal_weight',
+        'universe': 'growth_pool',
+        'rule': (f'每个调仓日仅使用成长池内已到期的历史 {GROWTH_WF_CFG["window"]} 期（至少 '
+                 f'{GROWTH_WF_CFG["min_periods"]} 期）10 日持有 Rank IC 计算 ICIR；'
+                 f'正部归一化并限制单因子上限 {GROWTH_WF_CFG["max_weight"]:.0%}；'
+                 f'不足 {GROWTH_WF_CFG["min_periods"]} 期等权预热。'),
+        'latest_date': str(last.date()),
+        'latest_weights': {k: float(wf_latest[k]) for k in FACTOR_NAMES},
+        'avg_weights': {k: float(wf_avg[k]) for k in FACTOR_NAMES},
+        'weight_turnover': float(wf.diff().abs().sum(axis=1).mean() / 2),
+    }
     summary = {
-        'strategy': '成长板块策略 V1.0（创业板 + 中小板）',
+        'strategy': '成长板块策略 V1.1（创业板 + 中小板 · Walk-Forward 权重）',
         'data_range': [str(dates[0].date()), str(dates[-1].date())],
         'n_dates': len(dates), 'n_rebalance': len(rebal_dates), 'cfg': cfg,
         'universe': {'prefix': list(GROWTH_PREFIX), 'codes': int(pool.sum()),
@@ -212,8 +253,8 @@ def run():
                    'last_ok': latest_ok,
                    'last_bench': float(bench_nav.loc[last]),
                    'last_ma': float(bench_ma.loc[last]) if pd.notna(bench_ma.loc[last]) else None},
-        'factor_groups': {k: {'family': v[0], 'desc': v[1], 'weight': v[2]}
-                          for k, v in FACTOR_GROUPS.items()},
+        'weighting': weighting,
+        'factor_groups': factor_meta,
         'ic_insample': ic_is.to_dict('records'), 'ic_oos': ic_oos.to_dict('records'),
         'performance': perf, 'segments': seg, 'excess': excess,
         'sensitivity': sens, 'main_turnover': main['turnover'],

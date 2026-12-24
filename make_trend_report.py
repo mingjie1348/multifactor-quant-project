@@ -1,5 +1,5 @@
 """
-生成主策略（V3.0）验证回测 HTML 研报与每日预测 JSON（纯内联 SVG，无外部依赖）。
+生成主策略（V3.1 · Walk-Forward 滚动权重）验证回测 HTML 研报与每日预测 JSON（纯内联 SVG，无外部依赖）。
 运行：python3 make_trend_report.py
 """
 from __future__ import annotations
@@ -165,6 +165,14 @@ def build():
     seg = s['segments']
     ex = s['excess']
     timing = s.get('timing') or {}
+    weighting = s.get('weighting') or {}
+    wf_window = int(weighting.get('window', 36))
+    wf_min = int(weighting.get('min_periods', 24))
+    wf_cap = float(weighting.get('max_weight', 0.25))
+    wf_rule = weighting.get('rule') or (
+        f'每个调仓日仅用已到期历史 {wf_window} 期（至少 {wf_min} 期）Rank IC 计算 ICIR，'
+        f'正部归一化并限制单因子上限 {wf_cap:.0%}，不足 {wf_min} 期等权预热。'
+    )
     timing_ok = bool(timing.get('last_ok', True))
     tw = int(timing.get('window', 20))
     thr = timing.get('threshold', -0.10)
@@ -187,13 +195,15 @@ def build():
             f"下方清单为条件候选观察名单。</div>"
         )
 
-    # 因子 IC 表
+    # 因子 IC 表（权重列显示：最新交易日 / 全回测均值）
     ic_m = ic_is.merge(ic_oos, on='factor', suffixes=('_IS', '_OOS'))
     ic_rows = ''
     for _, r in ic_m.iterrows():
         meta = s['factor_groups'][r['factor']]
+        latest_w = meta.get('latest_weight', meta.get('weight', 0.0))
+        avg_w = meta.get('avg_weight', latest_w)
         ic_rows += (f"<tr><td><b>{r['factor']}</b></td><td>{meta['family']}</td>"
-                    f"<td>{meta['weight']*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
+                    f"<td>{latest_w*100:.1f}% / {avg_w*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
                     f"<td class='pos'>{r['IC_mean_IS']:.4f}</td><td>{r['IR_IS']:.2f}</td>"
                     f"<td class='pos'>{r['IC_mean_OOS']:.4f}</td><td>{r['IR_OOS']:.2f}</td>"
                     f"<td>{r['IC_pos_rate_IS']*100:.1f}% / {r['IC_pos_rate_OOS']*100:.1f}%</td></tr>")
@@ -271,7 +281,7 @@ def build():
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>A股低波缩量突破主策略 V3.0 · 验证回测</title>
+<title>A股低波缩量突破主策略 V3.1 · 验证回测</title>
 <style>
 :root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}}
 *{{box-sizing:border-box}}
@@ -314,7 +324,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 </style></head><body><div class="wrap">
 
 <header>
-<h1>A股低波缩量突破主策略 V3.0 · 验证回测</h1>
+<h1>A股低波缩量突破主策略 V3.1 · 验证回测</h1>
 <div class="meta">数据截止 {s['latest_date']} 收盘 ｜ 回测区间 2013-01-01 ~ {s['latest_date']} ｜ 沪深全 A（非 ST/退市）｜ 来源：本地 DuckDB（AKShare 免费源）</div>
 </header>
 
@@ -322,14 +332,16 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 
 <div class="tldr">
 <h2>核心结论（先看这里）</h2>
-<p><b>唯一正式策略：8 因子 / 6 维 + 形态硬约束，Top 10 等权，10 日调仓/持有。</b>
-在 V2.1 基础上加入尾部风险因子 <b>skew20</b>（20 日收益负偏度，权重 15%，剔除「彩票型」暴涨暴跌股）并将持仓由 Top20 收敛至 Top10，
-样本内外绩效同步提升：全样本年化 <span class="pos">{pct(main['annual_return'])}</span>、
+<p><b>唯一正式策略：8 因子 / 6 维 + 形态硬约束，Walk-Forward 滚动 ICIR 权重，Top 10 等权，10 日调仓/持有。</b>
+V3.1 在 V3.0（加入尾部风险因子 <b>skew20</b>、持仓由 Top20 收敛至 Top10）基础上，将手工固定权重替换为逐期 Walk-Forward 权重：
+回看最近 {wf_window} 个已到期 10 日持有 Rank IC、至少 {wf_min} 期，按 ICIR 正部归一化并限制单因子上限 {pct(wf_cap, 0)}，不足 {wf_min} 期等权预热；
+权重仅使用 T 日及之前已实现的数据，不使用未来信息。
+全样本年化 <span class="pos">{pct(main['annual_return'])}</span>、
 夏普 <b>{num(main['sharpe'])}</b>、最大回撤 <b>{pct(main['max_drawdown'])}</b>；
 样本外（2024-01 ~ {s['latest_date']}）年化 <span class="pos">{pct(main_oos['annual_return'])}</span>、
 夏普 <b>{num(main_oos['sharpe'])}</b>、最大回撤 <b>{pct(main_oos['max_drawdown'])}</b>，
 相对全 A 等权基准（{pct(bench_oos['annual_return'])}）年化超额 <b>{pct(ex['vs_bench_oos']['annual_excess'])}</b>；
-并加入<b>急跌熔断风控择时</b>（全 A 等权指数近 20 日跌幅 ≤ -10% 时本期空仓）：无择时对照年化 {pct(no_timing['annual_return'])} / 夏普 {num(no_timing['sharpe'])} / 回撤 {pct(no_timing['max_drawdown'])}，
+并叠加<b>急跌熔断风控择时</b>（全 A 等权指数近 20 日跌幅 ≤ -10% 时本期空仓）：无择时对照年化 {pct(no_timing['annual_return'])} / 夏普 {num(no_timing['sharpe'])} / 回撤 {pct(no_timing['max_drawdown'])}，
 含择时后 {pct(main['annual_return'])} / {num(main['sharpe'])} / {pct(main['max_drawdown'])}，
 样本外最大回撤由 {pct(no_timing_oos['max_drawdown'])} 收窄至 {pct(main_oos['max_drawdown'])}。</p>
 <div class="kpis">
@@ -345,18 +357,18 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <h2 class="sec">一、条件拆解与组合公式</h2>
 <h3>需求拆解（技术面 + 量价 + 尾部风险 + 资金 + 估值 + 排除条件）</h3>
 <table>
-<tr><th>维度</th><th>原始意图</th><th>转化条件（V3.0）</th><th>作用</th></tr>
+<tr><th>维度</th><th>原始意图</th><th>转化条件（V3.1）</th><th>作用</th></tr>
 <tr><td>技术趋势</td><td>趋势向上、突破前高</td><td>收盘价 &gt; MA60 且 MA20 &gt; MA60；收盘价 ≥ 近 60 日最高价 × 0.92</td><td>确认中期趋势基底与突破准备，不追已大幅拉升的标的</td></tr>
 <tr><td>量能 / 波动</td><td>放量突破、量价配合</td><td>近 20 日波动 &lt; 前 40 日（VCP 收缩，仅作形态约束）；量比 &lt; 1.5；成交额变异系数低</td><td>用「量能收敛 + 波动收缩」替代「放量追涨」，规避假突破</td></tr>
-<tr><td>尾部风险</td><td>剔除暴涨暴跌「彩票股」</td><td>skew20 = -20 日收益偏度（权重 15%）</td><td>偏度越低越易出现暴涨透支，负偏度打分显著提升样本内外夏普</td></tr>
+<tr><td>尾部风险</td><td>剔除暴涨暴跌「彩票股」</td><td>skew20 = -20 日收益偏度（权重由 Walk-Forward 逐期确定）</td><td>偏度越低越易出现暴涨透支，负偏度打分显著提升样本内外夏普</td></tr>
 <tr><td>不追高</td><td>排除高位接盘</td><td>20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%</td><td>抑制暴涨透支与触板买不进的标的</td></tr>
 <tr><td>资金强度</td><td>主力承接而非追高</td><td>quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）</td><td>识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号</td></tr>
-<tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM（账面市值比）参与综合打分（权重 14.2%）并用于共振分级；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）</td></tr>
+<tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM（账面市值比）参与综合打分（权重由 Walk-Forward 逐期确定）并用于共振分级；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）</td></tr>
 <tr><td>排除条件</td><td>排除 ST / 亏损 / 停牌 / 次新</td><td>非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板</td><td>基础风控（ST 用当前名称近似，见风险提示）</td></tr>
 <tr><td>风控择时</td><td>系统性急跌时空仓避险</td><td>全 A 等权指数近 20 日涨跌幅 ≥ -10% 才开新仓；跌破则本期不新开仓（空仓观察）</td><td>避开踩踏式下跌；常态弱势仍保留低波价值防御 alpha</td></tr>
 </table>
 <h3>组合公式</h3>
-<div class="formula">Score = Σ(w_i × rank_z(factor_i))   [8 因子 / 6 维加权，见下表]
+<div class="formula">Score_t = Σ(w_i,t × rank_z(factor_i,t))   [8 因子 / 6 维；w_i,t 由 Walk-Forward 滚动 ICIR 确定]
 入选 = (收盘 &gt; MA60) AND (MA20 &gt; MA60) AND (收盘 ≥ 0.92 × 60日最高)
       AND (VCP收缩) AND (20日波动高于同板块中位数) AND (量比 &lt; 1.5)
       AND (20日涨幅 &lt; 35%) AND (20日最大日涨幅 &lt; 8.5%)
@@ -367,13 +379,16 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 </section>
 
 <section>
-<h2 class="sec">二、主策略因子群 V3.0（8 因子 / 6 维）</h2>
-<p>全部因子统一为<b>正向（越大越好）</b>，先做截面百分位排名 + 单位标准差缩放，再按权重合成；单因子 IC 为 10 日持有前向收益（T+1 开盘 → T+11 开盘）的 Spearman Rank IC。相对 V2.1：新增 <b>skew20</b>（15% 权重），其余 7 因子按 0.85 等比缩放；<code>vcp_squeeze</code> 仅作形态硬约束、不参与打分。</p>
+<h2 class="sec">二、主策略因子群 V3.1（8 因子 / 6 维 · Walk-Forward 滚动权重）</h2>
+<p>全部因子统一为<b>正向（越大越好）</b>，先做截面百分位排名 + 单位标准差缩放，再按逐期权重合成；单因子 IC 为 10 日持有前向收益（T+1 开盘买入 → T+11 开盘卖出）的 Spearman Rank IC。V3.1 不再手工固定权重：{wf_rule} <code>vcp_squeeze</code> 仅作形态硬约束、不参与打分。</p>
+<div class="formula">ICIR_i(T) = mean(IC_i[T-{wf_window} : T]) / std(IC_i[T-{wf_window} : T])
+w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_cap, 0)}（超额按比例再分配）
+仅纳入「持有期已结束、卖出日 ≤ T」的 IC 观测；不足 {wf_min} 期等权预热；每期重算，无前视</div>
 <table>
-<tr><th>因子</th><th>维度</th><th>权重</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
+<tr><th>因子</th><th>维度</th><th>权重（最新/均值）</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
 {ic_rows}
 </table>
-<p class="small">8 个打分因子在样本内与样本外 IC 全部为正；其中 <b>amount_cv、skew20、alpha13</b> 为核心贡献，<b>skew20</b> 样本内外 IR 均超过 0.5，稳定性突出。已删除与 amount_cv 高度共线的 turnover_stable，并将 vcp_squeeze 移出打分层。</p>
+<p class="small">上表权重列为「最新交易日权重 / 全回测期均值（含等权预热期）」；最新的各因子权重见 <code>results/trend_breakout_v2/wf_weights.csv</code>。8 个打分因子在样本内与样本外 IC 全部为正；其中 <b>amount_cv、skew20、alpha13</b> 为长期核心贡献，<b>skew20</b> 样本内外 IR 均超过 0.5。已删除与 amount_cv 高度共线的 turnover_stable，并将 vcp_squeeze 移出打分层。</p>
 <div class="grid2">
 <div><h3>单因子 IC 对比（样本内 vs 样本外）</h3>{ic_svg}</div>
 <div><h3>分年度收益对比（%）</h3>{year_svg}</div>
@@ -419,7 +434,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 
 <section>
 <h2 class="sec">四、最新交易日预测股票清单（{s['latest_date']} 收盘信号）</h2>
-<p>按主策略 V3.0（低波缩量突破准备 + 尾部风险过滤 + 急跌熔断风控择时）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
+<p>按主策略 V3.1（低波缩量突破准备 + 尾部风险过滤 + Walk-Forward 滚动权重 + 急跌熔断风控择时）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
 {"<p class='small' style='color:#a12a1e'><b>本次风控择时未通过：</b>以上为条件候选观察名单，本期不新开仓（空仓观察）。</p>" if not timing_ok else ""}
 <p class="small">本期板块分布：{board_mix_text}。选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所。</p>
 <table>
@@ -441,7 +456,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <li><b>假共振风险</b>：贴近前高但量能持续萎缩的标的可能陷入久盘下跌，需以「跌破 MA60 或波动重新放大」作为失效边界。</li>
 </ul>
 </div>
-<p><b>后续可研究方向</b>：① 引入按财报公告日 point-in-time 生效的财务质量（ROE / 非亏损）硬过滤；② 用 Walk-Forward 滚动确定因子权重，替代固定权重。</p>
+<p><b>后续可研究方向</b>：① 引入按财报公告日 point-in-time 生效的财务质量（ROE / 非亏损）硬过滤；② 对 Walk-Forward 回看窗口、单因子上限与权重收缩系数做更长期的滚动样本外监控。</p>
 </section>
 
 <div class="disclaimer">

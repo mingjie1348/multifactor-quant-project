@@ -1,5 +1,5 @@
 """
-A股低波缩量突破主策略（V3.0，唯一正式策略）
+A股低波缩量突破主策略（V3.1，唯一正式策略）
 ============================================
 仅保留经过样本内（2013~2023）定参、样本外（2024+）验证有效的因子与形态条件：
 
@@ -11,6 +11,15 @@ A股低波缩量突破主策略（V3.0，唯一正式策略）
   资金强度  : quiet_bid（收盘位置 × 缩量承接，仅用日线 OHLCV 的主动买盘代理）
   价值支撑  : bm_log（log 账面市值比 BM）
 
+V3.1 权重机制（替代 V3.0 固定权重）：
+  每个调仓日 T，仅使用 T 时点已到期的历史 10 日持有 Rank IC（T+1 开盘买入 → T+11 开盘卖出，
+  到期日 ≤ T 才可用）估计因子权重：
+      ICIR_i = mean(IC_i) / std(IC_i)
+      raw_w_i = max(ICIR_i, 0)
+      权重 = raw_w 归一化，单因子不超过 max_weight（主策略 25%，成长策略 15%）
+  回看最近 window=36 个已到期观测且最少 min_periods=24 期；不足 24 期按等权预热；
+  若某期全部 ICIR 非正则回落等权。权重每期重算，不使用任何未来信息。
+
 形态硬约束（vcp_squeeze 仅作形态约束，不参与打分）：
   中期趋势基底（close > MA60 且 MA20 > MA60）
   + 贴近 60 日高点（≥ 0.92×）+ 波动收缩 + 不追高（量比 < 1.5、20 日涨幅 < 35%）
@@ -18,8 +27,7 @@ A股低波缩量突破主策略（V3.0，唯一正式策略）
     上市≥180 天、成交额≥5000 万、价≥2 元、剔除涨停）
   + BM ≥ 池中位数 → 综合分 Top 10 等权持有。
   波动收敛门槛按<b>同板块中位数</b>比较（board_rel_vol=True）：中小板 / 创业板波动天然高于主板，
-  用全市场中位数会系统性压低其入选；同板块比较后全周期年化 15.29% → 15.64%，夏普 0.82 → 0.83，
-  最大回撤 -26.18% → -25.46%，样本外 13.85% → 13.65%（差异在噪声内）。
+  用全市场中位数会系统性压低其入选；同板块比较保留至今。
 
 交易与回测口径（杜绝前视偏差）：
   T 日收盘用 T 日及之前数据计算因子与信号；T+1 日开盘成交；持有 hold 个交易日；
@@ -28,10 +36,11 @@ A股低波缩量突破主策略（V3.0，唯一正式策略）
 风控择时（crash circuit breaker）：
   主策略在调仓日检查全 A 等权基准指数近 timing_window(20) 日涨跌幅：
   ≥ timing_drop_threshold(-10%) 则正常开新仓；跌破 -10% 则本期不新开仓（空仓观察）。
-  极端急跌择时可避开系统性踩踏（全样本 15.64%→16.34%、夏普 0.83→0.88、
-  样本外回撤 -20.30%→-14.28%），同时保留主策略在常态下跌市的低波防御 alpha。
+  极端急跌择时可避开系统性踩踏（当前样本：无择时 15.65% / 夏普 0.84 / 回撤 -28.40% →
+  含择时 16.20% / 0.88 / -26.40%，样本外回撤 -16.90% → -14.39%），
+  同时保留主策略在常态下跌市的低波防御 alpha。
 
-V3.0 相对 V2.1 的增强（同口径 IS/OOS 双重验证）：
+历史：V3.0 相对 V2.1 的增强（固定权重阶段，同口径 IS/OOS 双重验证）：
   - 加入 skew20（权重 15%）：IS IC +0.0427 / IR 0.53，OOS IC +0.0395 / IR 0.57，
     与原有因子平均 |Spearman| 相关仅 0.257；
   - 持仓由 Top20 收敛至 Top10（提高选股集中度与单票 alpha 含量）；
@@ -85,19 +94,26 @@ def board_of(codes) -> pd.Series:
         out[s.str.startswith(BOARD_PREFIX[name])] = name
     return out
 
-# 主策略因子群：名称 -> (维度, 说明, 合成权重)，权重合计 1.0
-# 相对 V2.1 的 7 因子按 0.85 缩放，新增 skew20 权重 0.15
+# 主策略因子群：名称 -> (维度, 说明)；权重不再手工固定，由 Walk-Forward 滚动 ICIR 引擎逐期确定
 FACTOR_GROUPS = {
-    'maxret20':  ('趋势质量', '-max(20日单日涨幅)，抑制暴涨/涨停透支', 0.1181),
-    'rev_20':    ('趋势质量', '-20日累计涨幅，避免追高', 0.1417),
-    'low_vol':   ('波动收敛', '-20日日收益标准差', 0.1181),
-    'skew20':    ('尾部风险', '-20日日收益偏度，剔除彩票型个股', 0.1500),
-    'amount_cv': ('量价结构', '-20日成交额变异系数（量能稳定）', 0.1653),
-    'alpha13':   ('量价结构', '-(rank(close)×rank(volume)) 5日均值', 0.1417),
-    'quiet_bid': ('资金强度', '收盘位置5日均值 × 缩量承接5日均值', 0.0236),
-    'bm_log':    ('价值支撑', 'log(账面市值比 BM)', 0.1415),
+    'maxret20':  ('趋势质量', '-max(20日单日涨幅)，抑制暴涨/涨停透支'),
+    'rev_20':    ('趋势质量', '-20日累计涨幅，避免追高'),
+    'low_vol':   ('波动收敛', '-20日日收益标准差'),
+    'skew20':    ('尾部风险', '-20日日收益偏度，剔除彩票型个股'),
+    'amount_cv': ('量价结构', '-20日成交额变异系数（量能稳定）'),
+    'alpha13':   ('量价结构', '-(rank(close)×rank(volume)) 5日均值'),
+    'quiet_bid': ('资金强度', '收盘位置5日均值 × 缩量承接5日均值'),
+    'bm_log':    ('价值支撑', 'log(账面市值比 BM)'),
 }
 FACTOR_NAMES = list(FACTOR_GROUPS)
+
+# Walk-Forward 滚动权重配置（主策略）
+WF_CFG = {
+    'method': 'icir',         # 因子权重 = 滚动 ICIR（mean(IC)/std(IC)）正部归一化
+    'window': 36,             # 回看最近 36 个已到期调仓观测（约 1.5 年）
+    'min_periods': 24,        # 至少 24 个已到期观测才启用动态权重（约 1 年）；不足则等权预热
+    'max_weight': 0.25,       # 单因子权重上限（water-filling 再分配）
+}
 
 CFG = {
     'freq': 10,                # 每 10 个交易日（约双周）调仓
@@ -124,9 +140,14 @@ CFG = {
 #   股票池：创业板（300/301/302）+ 中小板（002/003），仅限深市成长型板块；
 #   持仓  ：综合分 Top 5 等权（成长池更小、单票 alpha 更集中，Top5 显著优于 Top10）；
 #   择时  ：板块等权指数收盘 > 其 20 日均线时才开新仓，否则空仓（压制成长板块回撤）。
-#   因子  ：沿用主策略 8 因子同一套权重（避免在成长池上二次调参过拟合）。
+#   因子  ：沿用主策略 8 因子定义；权重在成长池内按同样的 Walk-Forward ICIR 规则滚动确定，
+#          但单因子上限收紧至 15%，避免小样本下权重过度集中放大成长股回撤。
 # ---------------------------------------------------------------------------
 GROWTH_PREFIX = ('300', '301', '302', '002', '003')
+GROWTH_WF_CFG = {
+    **WF_CFG,
+    'max_weight': 0.15,
+}
 GROWTH_CFG = {
     **CFG,
     'max_stocks': 5,
@@ -271,20 +292,129 @@ def compute_factors(raw: dict) -> dict[str, pd.DataFrame]:
     return f
 
 
-def composite_score(z: dict) -> pd.DataFrame:
-    """按权重合成 8 个 rank-z 因子。"""
-    comp = None
-    for name, (_, _, w) in FACTOR_GROUPS.items():
-        part = z[name] * w
-        comp = part if comp is None else comp + part
+def _cap_weights(w: pd.Series, max_weight: float | None) -> pd.Series:
+    """单因子权重上限（water-filling）：超出上限的部分按原比例再分配给未触顶的正权重因子。"""
+    w = w.astype(float).copy()
+    total = float(w.sum())
+    if not np.isfinite(total) or total <= 0:
+        return pd.Series(1.0 / len(w), index=w.index)
+    w = w / total
+    if max_weight is None or max_weight <= 0:
+        return w
+    n = len(w)
+    if max_weight <= 1.0 / n:
+        return pd.Series(1.0 / n, index=w.index)
+    positive = w > 0
+    if max_weight * int(positive.sum()) <= 1.0 + 1e-12:
+        # 正权重因子数量不足，上限不可行：在正权重集合内等权
+        out = pd.Series(0.0, index=w.index)
+        out[positive] = 1.0 / max(int(positive.sum()), 1)
+        return out
+    for _ in range(100):
+        over = w > max_weight + 1e-12
+        if not over.any():
+            break
+        excess = float((w[over] - max_weight).sum())
+        w[over] = max_weight
+        under = positive & (w < max_weight - 1e-12)
+        if not under.any():
+            break
+        w[under] += excess * (w[under] / w[under].sum())
+    return w / w.sum()
+
+
+def factor_forward_returns(raw: dict, hold: int, cols=None) -> pd.DataFrame:
+    """可交易口径的前向收益：信号日 T 收盘 → T+1 开盘买 → 持有 hold 日 → T+1+hold 开盘卖。"""
+    fwd = (raw['open'].shift(-(hold + 1)) / raw['open'].shift(-1) - 1).astype(np.float32)
+    return fwd[cols] if cols is not None else fwd
+
+
+def factor_ic_table(f: dict, raw: dict, signal_dates, hold: int, cols=None) -> pd.DataFrame:
+    """逐调仓日计算 8 因子 Rank IC 表（行=信号日，列=因子），用于 Walk-Forward 权重估计。"""
+    fwd = factor_forward_returns(raw, hold, cols=cols)
+    out = {}
+    for name in FACTOR_NAMES:
+        fac = f[name].loc[signal_dates]
+        if cols is not None:
+            fac = fac[cols]
+        out[name] = rank_ic_series(fac, fwd.loc[signal_dates], signal_dates)
+    return pd.DataFrame(out)[FACTOR_NAMES]
+
+
+def walk_forward_weights(ic: pd.DataFrame, decision_dates, dates, hold: int, cfg: dict) -> pd.DataFrame:
+    """Walk-Forward 滚动因子权重（严格无前视）。
+
+    ic: 行=历史信号日、列=因子的 Rank IC（收益已在持有期结束后实现）。
+    decision_dates: 需要权重信号的日期（调仓日 + 最新交易日）。
+    在日期 T 仅使用「卖出日 <= T」的历史 IC 行；先取最近 window 期，
+    按 ICIR = mean(IC)/std(IC) 的正部归一化，并施加单因子权重上限；
+    已到期样本不足 min_periods 时使用等权预热，全为非正时回落等权。
+    """
+    wcfg = dict(WF_CFG)
+    wcfg.update(cfg or {})
+    window = int(wcfg['window'])
+    min_periods = int(wcfg['min_periods'])
+    max_weight = float(wcfg.get('max_weight') or 0.0) or None
+    method = str(wcfg.get('method', 'icir'))
+    n_factor = len(FACTOR_NAMES)
+    equal = pd.Series(1.0 / n_factor, index=FACTOR_NAMES)
+
+    ic = ic.reindex(columns=FACTOR_NAMES)
+    pos = {pd.Timestamp(d): i for i, d in enumerate(dates)}
+    maturity = []
+    for d in ic.index:
+        i = pos.get(pd.Timestamp(d))
+        if i is None or i + hold + 1 >= len(dates):
+            maturity.append(pd.NaT)
+        else:
+            maturity.append(pd.Timestamp(dates[i + hold + 1]))
+    maturity = pd.Series(pd.to_datetime(maturity), index=ic.index)
+
+    rows = {}
+    for d in decision_dates:
+        t = pd.Timestamp(d)
+        matured = ic.index[(maturity.notna() & (maturity <= t)).to_numpy()]
+        if len(matured) >= min_periods:
+            sub = ic.loc[matured[-window:]]
+            if method == 'icir':
+                score = sub.mean() / sub.std(ddof=1).replace(0, np.nan)
+            elif method == 'ic':
+                score = sub.mean()
+            else:
+                raise ValueError(f'unknown WF method: {method}')
+            score = score.replace([np.inf, -np.inf], np.nan).fillna(0.0).clip(lower=0.0)
+            if float(score.sum()) <= 0:
+                w = equal.copy()
+            else:
+                w = _cap_weights(score / float(score.sum()), max_weight)
+        else:
+            w = equal.copy()
+        rows[t] = w.reindex(FACTOR_NAMES).to_dict()
+    return pd.DataFrame.from_dict(rows, orient='index')[FACTOR_NAMES]
+
+
+def composite_score(z: dict, weights) -> pd.DataFrame:
+    """按日期权重合成 8 个 rank-z 因子。
+
+    weights 可以是 DataFrame（index=日期，columns=因子）或 Series（单期权重）。
+    """
+    if isinstance(weights, pd.Series):
+        comp = None
+        for name in FACTOR_NAMES:
+            part = z[name] * float(weights.get(name, 0.0))
+            comp = part if comp is None else comp + part
+        return comp.astype(np.float32)
+    wdf = weights.reindex(columns=FACTOR_NAMES).astype(np.float32)
+    idx = wdf.index
+    comp = pd.DataFrame(0.0, index=idx, columns=z[FACTOR_NAMES[0]].columns, dtype=np.float32)
+    for name in FACTOR_NAMES:
+        comp = comp.add(z[name].loc[idx].mul(wdf[name], axis=0), fill_value=0.0)
     return comp.astype(np.float32)
 
 
 def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int, cols=None) -> pd.DataFrame:
     """计算因子 Rank IC / IR / 正率 / 5 组多空差；cols 非空时仅在指定股票池内做截面。"""
-    fwd = (raw['close'].shift(-(hold + 1)) / raw['open'].shift(-1) - 1).astype(np.float32)
-    if cols is not None:
-        fwd = fwd[cols]
+    fwd = factor_forward_returns(raw, hold, cols=cols)
     rows = []
     for name in FACTOR_NAMES:
         fac = f[name][cols] if cols is not None else f[name]

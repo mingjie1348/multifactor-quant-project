@@ -1,5 +1,5 @@
 """
-生成成长板块策略（创业板 + 中小板 · Top5）验证回测 HTML 研报与每日预测 JSON。
+生成成长板块策略（创业板 + 中小板 · Top5 · V1.1 Walk-Forward 权重）验证回测 HTML 研报与每日预测 JSON。
 运行：python3 make_growth_report.py
 输出：results/growth_board/report.html、results/growth_predictions.json
 """
@@ -60,19 +60,29 @@ def build():
     seg = s['segments']
     ex = s['excess']
     timing = s['timing']
+    weighting = s.get('weighting') or {}
+    wf_window = int(weighting.get('window', 36))
+    wf_min = int(weighting.get('min_periods', 24))
+    wf_cap = float(weighting.get('max_weight', 0.15))
+    wf_rule = weighting.get('rule') or (
+        f'每个调仓日仅用成长池内已到期历史 {wf_window} 期（至少 {wf_min} 期）Rank IC 计算 ICIR，'
+        f'正部归一化并限制单因子上限 {wf_cap:.0%}，不足 {wf_min} 期等权预热。'
+    )
     final = perf[FINAL_LABEL]
     bench = perf[BENCH_LABEL]
     oos_label = f'{FINAL_LABEL}|OOS_2024_2026'
     final_oos = seg[oos_label]
     no_timing = perf[NO_TIMING_LABEL]
 
-    # 因子 IC 表
+    # 因子 IC 表（权重列显示：最新交易日 / 全回测均值）
     ic_m = ic_is.merge(ic_oos, on='factor', suffixes=('_IS', '_OOS'))
     ic_rows = ''
     for _, r in ic_m.iterrows():
         meta = s['factor_groups'][r['factor']]
+        latest_w = meta.get('latest_weight', meta.get('weight', 0.0))
+        avg_w = meta.get('avg_weight', latest_w)
         ic_rows += (f"<tr><td><b>{r['factor']}</b></td><td>{meta['family']}</td>"
-                    f"<td>{meta['weight']*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
+                    f"<td>{latest_w*100:.1f}% / {avg_w*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
                     f"<td class='pos'>{r['IC_mean_IS']:.4f}</td><td>{r['IR_IS']:.2f}</td>"
                     f"<td class='pos'>{r['IC_mean_OOS']:.4f}</td><td>{r['IR_OOS']:.2f}</td>"
                     f"<td>{r['IC_pos_rate_IS']*100:.1f}% / {r['IC_pos_rate_OOS']*100:.1f}%</td></tr>")
@@ -142,7 +152,7 @@ def build():
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>成长板块策略（创业板 + 中小板 · Top5）· 验证回测</title>
+<title>成长板块策略 V1.1（创业板 + 中小板 · Top5 · Walk-Forward 权重）· 验证回测</title>
 <style>
 :root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}}
 *{{box-sizing:border-box}}
@@ -183,14 +193,15 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 </style></head><body><div class="wrap">
 
 <header>
-<h1>成长板块策略 V1.0 · 创业板 + 中小板（Top5）</h1>
+<h1>成长板块策略 V1.1 · 创业板 + 中小板（Top5 · Walk-Forward 权重）</h1>
 <div class="meta">数据截止 {s['latest_date']} 收盘 ｜ 回测区间 2013-01-01 ~ {s['latest_date']} ｜ 成长池 {s['universe']['codes']} 只（创业板 {s['universe']['boards']['创业板']} / 中小板 {s['universe']['boards']['中小板']}）｜ 来源：本地 DuckDB / AKShare</div>
 </header>
 
 <div class="tldr">
 <h2>核心结论（先看这里）</h2>
-<p>同一套 8 因子引擎，独立运行在<b>创业板 + 中小板</b>成长池上：综合分 <b>Top 5 等权</b>、10 日调仓，
+<p>沿用同一套 8 因子引擎，独立运行在<b>创业板 + 中小板</b>成长池上：综合分 <b>Top 5 等权</b>、10 日调仓，
 并加入<b>板块趋势择时</b>（成长板块等权指数收盘 &gt; 其 MA20 才开新仓，否则空仓）。
+V1.1 将固定权重替换为<b>成长池内 Walk-Forward 滚动 ICIR 权重</b>（回看 {wf_window} 期、至少 {wf_min} 期、单因子上限 {pct(wf_cap, 0)}、预热等权）。
 全样本年化 <span class="pos">{pct(final['annual_return'])}</span>、夏普 <b>{num(final['sharpe'])}</b>、
 最大回撤 <b>{pct(final['max_drawdown'])}</b>，显著优于成长板块等权基准（年化 {pct(bench['annual_return'])} / 回撤 {pct(bench['max_drawdown'])}）；
 样本外（2024-01 ~ {s['latest_date']}）年化 <span class="pos">{pct(final_oos['annual_return'])}</span>、夏普 <b>{num(final_oos['sharpe'])}</b>、
@@ -209,29 +220,29 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <section>
 <h2 class="sec">一、条件拆解与组合公式</h2>
 <table>
-<tr><th>维度</th><th>规则（成长策略 V1.0）</th><th>说明</th></tr>
+<tr><th>维度</th><th>规则（成长策略 V1.1）</th><th>说明</th></tr>
 <tr><td>板块范围</td><td>仅创业板（300/301/302）+ 中小板（002/003）</td><td>独立成长池 {s['universe']['codes']} 只；不含主板与科创板；剔除 ST/退市、上市&lt;180 天、成交额&lt;5000 万、价&lt;2 元、停牌、触板</td></tr>
 <tr><td>趋势基底</td><td>收盘 &gt; MA60 且 MA20 &gt; MA60；收盘 ≥ 近 60 日最高价 × 0.92</td><td>与主策略一致的形态硬约束</td></tr>
 <tr><td>波动 / 量能</td><td>VCP 收缩 &gt; 0 且 20 日波动高于同板块中位数；量比 &lt; 1.5；20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%</td><td>同板块内比较波动，避免高波动成长股被系统性压制</td></tr>
-<tr><td>排序打分</td><td>8 因子 rank-z 加权（同主策略权重），综合分 Top 5 等权</td><td>不在成长池上二次调参，降低过拟合</td></tr>
+<tr><td>排序打分</td><td>8 因子 rank-z 加权（成长池内 Walk-Forward 滚动 ICIR 权重，单因子上限 {pct(wf_cap, 0)}），综合分 Top 5 等权</td><td>权重逐期由已到期历史 IC 估计，替代固定权重；不使用未来数据</td></tr>
 <tr><td>板块择时</td><td>成长板块等权指数收盘 &gt; 其 MA20 才开新仓，否则空仓</td><td>成长板块高 beta，择时主要压回撤（通过率 {pct(timing['rebal_exposure'], 0)}）</td></tr>
 <tr><td>交易口径</td><td>T 日收盘信号 → T+1 开盘买 → 持有 10 交易日 → 开盘卖；换手 {pct(s['main_turnover'], 1)}</td><td>已扣双边成本（买 0.08% / 卖 0.13%），含 9 组参数敏感性检验</td></tr>
 </table>
 <div class="formula">成长池 = 创业板(300/301/302) ∪ 中小板(002/003)，剔除 ST/退市/次新/低价/低流动性/触板
-Score  = Σ(w_i × rank_z(factor_i))  [与主策略相同的 8 因子权重]
+Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICIR 权重，回看 {wf_window} 期、至少 {wf_min} 期、上限 {pct(wf_cap, 0)}]
 入选   = 趋势基底 AND 贴近60日高点(≥0.92) AND VCP收缩 AND 板块内波动≥中位数
         AND 量比&lt;1.5 AND 20日涨幅&lt;35% AND 20日最大单日涨幅&lt;8.5%
 择时   = 成长板块等权指数收盘 &gt; MA20（否则本期空仓）
 持仓   = Score 降序 Top 5 等权；核心候选不足 5 只空仓</div>
-<p class="small">为何选 Top5：成长池仅 {s['universe']['codes']} 只、有效候选更少，Top5 全样本年化 {pct(no_timing['annual_return'])} / 夏普 {num(no_timing['sharpe'])}
-优于 Top10 的 13.57% / 0.69（同一无择时口径）；为何不含科创板：科创板在固定权重下未提升成长策略的风险调整收益（全样本 16.60% / 回撤 -42.1% 与含中小板口径基本一致），且 20cm 波动更大、历史较短。</p>
+<p class="small">为何选 Top5：成长池仅 {s['universe']['codes']} 只、有效候选更少；V1.0 固定权重阶段 Top5 无择时全样本 16.55% / 夏普 0.79，优于 Top10 的 13.57% / 0.69（同一无择时口径），本版仅替换权重机制、保留 Top5 设定（当前 WF 口径无择时对照 {pct(no_timing['annual_return'])} / {num(no_timing['sharpe'])}）。为何不含科创板：此前在固定权重口径下，科创板未提升成长策略的风险调整收益（全样本 16.60% / 回撤 -42.1% 与含中小板口径基本一致），且 20cm 波动更大、历史较短。</p>
 </section>
 
 <section>
 <h2 class="sec">二、因子群在成长池内的 IC / IR</h2>
-<p>8 因子沿用主策略定义与权重；下表为<b>成长池内截面</b>（2470 只）的 10 日持有 Spearman Rank IC。8 个因子样本内与样本外 IC 全部为正。</p>
+<p>8 因子沿用主策略定义；权重改由<b>成长池内 Walk-Forward 滚动 ICIR</b>逐期确定（回看 {wf_window} 期、至少 {wf_min} 期、单因子上限 {pct(wf_cap, 0)}、预热等权）。
+下表为<b>成长池内截面</b>（{s['universe']['codes']} 只）的 10 日持有 Spearman Rank IC；权重列为「最新 / 全回测均值」，权重明细见 <code>results/growth_board/wf_weights.csv</code>。</p>
 <table>
-<tr><th>因子</th><th>维度</th><th>权重</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
+<tr><th>因子</th><th>维度</th><th>权重（最新/均值）</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
 {ic_rows}
 </table>
 <div class="grid2">

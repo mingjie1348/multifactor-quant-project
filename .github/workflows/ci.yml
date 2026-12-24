@@ -37,6 +37,8 @@ jobs:
           python scripts/build_pages.py --out /tmp/pages-check
           test -s /tmp/pages-check/index.html
           test -s /tmp/pages-check/results/growth_board/report.html
+          test -s /tmp/pages-check/results/trend_breakout_v2/wf_weights.csv
+          test -s /tmp/pages-check/results/growth_board/wf_weights.csv
           test -f /tmp/pages-check/.nojekyll
           grep -q "主策略风控择时" /tmp/pages-check/index.html
           ! grep -q "__ALERT_BANNER__" /tmp/pages-check/index.html
