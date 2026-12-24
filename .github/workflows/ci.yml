@@ -38,4 +38,6 @@ jobs:
           test -s /tmp/pages-check/index.html
           test -s /tmp/pages-check/results/growth_board/report.html
           test -f /tmp/pages-check/.nojekyll
+          grep -q "主策略风控择时" /tmp/pages-check/index.html
+          ! grep -q "__ALERT_BANNER__" /tmp/pages-check/index.html
           echo "CI_OK $(du -sh /tmp/pages-check | cut -f1)"

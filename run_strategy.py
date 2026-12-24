@@ -1,5 +1,5 @@
 """
-主策略（V3.0）全量回测、因子检验与每日预测清单输出
+主策略（V3.0 + 急跌熔断择时）全量回测、因子检验与每日预测清单输出
 运行：python3 run_strategy.py   （或 python3 main.py）
 """
 from __future__ import annotations
@@ -18,18 +18,21 @@ from src.strategy import (
     START_EVAL, IS_END, OOS_START, CFG, FACTOR_GROUPS, load_panels, cs_rank_z,
     build_inst_info, universe_at, simulate, performance, yearly_returns,
     excess_stats, compute_factors, composite_score, evaluate_factors, select_stocks,
-    board_of,
+    board_of, timing_signal,
 )
 
 OUT_DIR = os.path.join(RESULTS_DIR, 'trend_breakout_v2')
-MODES = ['factor_only', 'trend_base', 'near_high', 'main']
+MODES = ['factor_only', 'trend_base', 'near_high', 'main_no_timing', 'main']
+TIMING_MODES = {'main'}  # 仅最终主策略启用急跌熔断择时；其余层为无择时消融对照
 LABELS = {
     'factor_only': '主策略-纯因子Top10',
     'trend_base': '主策略-因子+趋势基底',
     'near_high': '主策略-因子+贴近前高',
+    'main_no_timing': '主策略-无择时对照',
     'main': '主策略-低波缩量突破(最终)',
 }
 MAIN_LABEL = LABELS['main']
+NO_TIMING_LABEL = LABELS['main_no_timing']
 
 
 def rebalance_schedule(dates, start=START_EVAL, freq=10):
@@ -84,13 +87,25 @@ def run():
     print('  样本外（10日持有）:\n', ic_oos[['factor', 'IC_mean', 'IR', 'IC_pos_rate', 'G5_minus_G1']]
           .round(4).to_string(index=False), flush=True)
 
-    print('3/5 基准与条件逐层消融回测...', flush=True)
+    print('3/5 基准、择时信号与条件逐层消融回测...', flush=True)
     bench_nav, bench_ret = equal_weight_bench(raw, inst, cfg, dates, u_cache)
+    timing_kind = cfg.get('market_timing', 'crash')
+    tw = int(cfg.get('timing_window', 20))
+    timing_thr = float(cfg.get('timing_drop_threshold', -0.10))
+    timing_ok, timing_trigger, timing_ma = timing_signal(timing_kind, bench_nav, cfg)
+    timing_exposure = float(timing_ok.reindex(rebal_dates).fillna(False).mean())
+    print(f'  全A等权基准年化 {performance(bench_nav, bench_ret)["annual_return"]:.2%}；'
+          f'主策略择时({timing_kind}, {tw}日, 阈值 {timing_thr:.0%}) '
+          f'调仓日暴露 {timing_exposure:.1%}', flush=True)
     sims = {}
     for mode in MODES:
+        use_timing = mode in TIMING_MODES
+        sel_mode = 'main' if mode in ('main_no_timing', 'main') else mode
         sigs = {}
         for d in rebal_dates:
-            cand = select_stocks(d, raw, f, z, comp, inst, cfg, mode=mode, u_cache=u_cache)
+            if use_timing and not bool(timing_ok.get(d, False)):
+                continue
+            cand = select_stocks(d, raw, f, z, comp, inst, cfg, mode=sel_mode, u_cache=u_cache)
             if len(cand) >= cfg['min_stocks']:
                 sigs[d] = list(cand.index)
         sims[mode] = simulate(sigs, raw, dates, cfg)
@@ -107,7 +122,8 @@ def run():
 
     split = pd.Timestamp(OOS_START)
     seg = {}
-    for label, nav in [('全A等权基准', bench_nav), (MAIN_LABEL, main['nav'])]:
+    for label, nav in [('全A等权基准', bench_nav), (NO_TIMING_LABEL, sims['main_no_timing']['nav']),
+                       (MAIN_LABEL, main['nav'])]:
         for sname, sub in [('IS_2013_2023', nav[nav.index < split]),
                            ('OOS_2024_2026', nav[nav.index >= split])]:
             seg[f'{label}|{sname}'] = performance(sub, sub.pct_change().dropna(), f'{label}|{sname}')
@@ -118,13 +134,15 @@ def run():
                                      bench_nav[bench_nav.index >= split]),
     }
 
-    print('4/5 参数敏感性（仅样本内）...', flush=True)
+    print('4/5 参数敏感性（仅样本内，含择时）...', flush=True)
     sens = []
     for nh in [0.88, 0.92, 0.96]:
         for vs in [1.2, 1.5, 2.0]:
             c = dict(cfg, near_high_ratio=nh, max_vol_surge=vs)
             sigs = {}
             for d in rb_is:
+                if not bool(timing_ok.get(d, False)):
+                    continue
                 cand = select_stocks(d, raw, f, z, comp, inst, c, mode='main', u_cache=u_cache)
                 if len(cand) >= c['min_stocks']:
                     sigs[d] = list(cand.index)
@@ -137,7 +155,16 @@ def run():
 
     print('5/5 最新交易日选股与结果保存...', flush=True)
     last = pd.Timestamp(dates[-1])
+    latest_ok = bool(timing_ok.get(last, False))
+    last_trigger = float(timing_trigger.get(last, np.nan))
+    last_ma = (float(timing_ma.get(last, np.nan)) if timing_ma is not None
+               and pd.notna(timing_ma.get(last, np.nan)) else None)
     latest = select_stocks(last, raw, f, z, comp, inst, cfg, mode='main', u_cache=u_cache)
+    if latest.empty:
+        latest = pd.DataFrame(columns=['score', 'board', 'close', 'dist_to_60d_high', 'vol_ratio',
+                                       'ret_20', 'vcp_squeeze', 'skew20', 'amount_yi', 'mcap_yi',
+                                       'bm_log', 'resonance'])
+        latest.index.name = 'order_book_id'
     latest.to_csv(os.path.join(OUT_DIR, 'latest_main.csv'), encoding='utf-8-sig')
     # 兼容旧路径，便于历史脚本与链接平稳过渡
     latest.to_csv(os.path.join(OUT_DIR, 'latest_vcp_pullback.csv'), encoding='utf-8-sig')
@@ -155,17 +182,33 @@ def run():
     nav_df = pd.DataFrame({'bench': bench_nav})
     for mode in MODES:
         nav_df[mode] = sims[mode]['nav']
+    nav_df['timing_ok'] = timing_ok.reindex(nav_df.index).fillna(False).astype(int)
     nav_df.to_csv(os.path.join(OUT_DIR, 'nav_curves.csv'))
+
+    timing_rule = (f'全A等权指数近 {tw} 日涨跌幅 ≥ {timing_thr:.0%} 才开新仓'
+                   f'（跌破则本期不新开仓、空仓观察）' if timing_kind == 'crash'
+                   else f'全A等权指数收盘 > MA{tw} 才开新仓（跌破则空仓观察）')
+    timing_summary = {
+        'kind': timing_kind, 'rule': timing_rule, 'window': tw, 'threshold': timing_thr,
+        'rebal_exposure': timing_exposure,
+        'skipped_rebal': int(sum(1 for d in rebal_dates if not bool(timing_ok.get(d, False)))),
+        'last_ok': latest_ok,
+        'last_trigger': last_trigger if np.isfinite(last_trigger) else None,
+        'last_bench': float(bench_nav.loc[last]),
+        'last_ma': last_ma,
+    }
 
     summary = {
         'data_range': [str(dates[0].date()), str(dates[-1].date())],
         'n_dates': len(dates), 'n_rebalance': len(rebal_dates), 'cfg': cfg,
+        'timing': timing_summary,
         'factor_groups': {k: {'family': v[0], 'desc': v[1], 'weight': v[2]}
                           for k, v in FACTOR_GROUPS.items()},
         'ic_insample': ic_is.to_dict('records'), 'ic_oos': ic_oos.to_dict('records'),
         'performance': perf, 'segments': seg, 'excess': excess,
         'sensitivity': sens, 'main_turnover': main['turnover'],
         'latest_date': str(last.date()),
+        'latest_count': int(len(latest)),
         'board_mix': board_mix, 'latest_board': latest_board,
     }
     with open(os.path.join(OUT_DIR, 'summary.json'), 'w', encoding='utf-8') as fp:
@@ -182,8 +225,8 @@ def run():
     print('\n========== 主策略超额 ==========', flush=True)
     for k, v in excess.items():
         print(f'{k:20s} 年化超额 {v["annual_excess"]:7.2%}  IR {v["information_ratio"]:5.2f}', flush=True)
-    print(f'\n最新交易日 {last.date()} 主策略候选 {len(latest)} 只，'
-          f'总用时 {time.time()-t0:.1f}s', flush=True)
+    print(f'\n最新交易日 {last.date()} 择时{"通过" if latest_ok else "未通过(空仓观察)"}，'
+          f'主策略条件候选 {len(latest)} 只，总用时 {time.time()-t0:.1f}s', flush=True)
 
 
 if __name__ == '__main__':

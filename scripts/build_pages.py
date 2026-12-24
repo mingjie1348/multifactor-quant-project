@@ -27,6 +27,7 @@ DEFAULT_OUT = ROOT / "site"
 ALLOWED_EXT = {".html", ".png", ".csv", ".json", ".svg"}
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 单文件上限 20MB，防止误把大文件打进 Pages 产物
 MAIN_LABEL = "主策略-低波缩量突破(最终)"
+NO_TIMING_LABEL = "主策略-无择时对照"
 
 
 def esc(value) -> str:
@@ -178,6 +179,10 @@ a { color:var(--accent); }
 .note { color:var(--muted); font-size:12px; margin:8px 0 0; }
 .disclaimer { margin-top:36px; padding:16px 18px; background:#fff8ec; border:1px solid #f2dfb8;
   border-radius:8px; font-size:12px; color:#6b572e; }
+.alert { border-radius:10px; padding:12px 16px; margin:16px 0 0; font-size:13px; line-height:1.6; }
+.alert.danger { background:#fdecea; border:1px solid #f3c2bd; color:#a12a1e; }
+.alert.warn { background:#fff6e8; border:1px solid #f0d7ac; color:#8a5a14; }
+.alert.ok { background:#eef8f2; border:1px solid #bde3cd; color:#1a6b47; }
 footer { margin-top:24px; color:var(--muted); font-size:12px; }
 </style>
 </head>
@@ -190,6 +195,7 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
     <a class="btn ghost" href="results/predictions.json">预测数据 JSON</a>
   </p>
 </header>
+__ALERT_BANNER__
 <h2>本期预测概览</h2>
 <div class="cards">__CARDS__</div>
 <h2>预测股票结果（主策略 V3.0 · Top 10）</h2>
@@ -200,6 +206,7 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
 </tr></thead><tbody>__PREDICTION_ROWS__</tbody></table></div>
 <p class="note">按综合得分降序；选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所；「共振」为三维共振信号标记；20 日涨幅与距 60 日高点采用 A 股习惯（红涨绿跌）。</p>
 <p class="note">本期板块分布：<b>__BOARD_NOTE__</b></p>
+__MAIN_TIMING_NOTE__
 <h2>主策略绩效（样本内 2013–2023 / 样本外 2024–至今）</h2>
 <div class="table-wrap">__PERF_TABLE__</div>
 __GROWTH_SECTION__
@@ -301,9 +308,23 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict,
     seg = summary.get("segments") or {}
     main_perf = perf.get(MAIN_LABEL) or {}
     main_oos = seg.get(f"{MAIN_LABEL}|OOS_2024_2026") or {}
+    timing = pred.get("timing") or {}
+    timing_ok = pred.get("timing_ok")
+    if timing_ok is None:
+        timing_ok = timing.get("last_ok", True)
+    timing_ok = bool(timing_ok)
+    timing_note = pred.get("timing_note") or (
+        "风控择时通过" if timing_ok else "风控择时未通过，本期不新开仓（空仓观察）"
+    )
+    trig = timing.get("last_trigger")
+    thr = timing.get("threshold", -0.10)
+    tw = timing.get("window", 20)
+    trig_txt = pct(trig) if trig is not None else "—"
 
     cards = "".join([
         card("预测股票数", str(len(rows)), "主策略 V3.0 · 收盘信号"),
+        card("主策略风控择时", "通过" if timing_ok else "未通过",
+             f"全A等权{tw}日 {trig_txt} · 阈值 {pct(thr, 0)}"),
         card("三维共振", str(resonance_n), "多维度同时触发"),
         card("数据截止", latest_date or "—", "最新完整交易日"),
         card("主策略回测年化", pct(main_perf.get("annual_return") or metrics.get("annual_return")),
@@ -314,7 +335,7 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict,
 
     perf_rows = []
     for label in ["全A等权基准", "主策略-纯因子Top10", "主策略-因子+趋势基底",
-                  "主策略-因子+贴近前高", MAIN_LABEL]:
+                  "主策略-因子+贴近前高", NO_TIMING_LABEL, MAIN_LABEL]:
         p = perf.get(label)
         if not isinstance(p, dict):
             continue
@@ -350,7 +371,36 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict,
         entry_links.append('<a class="btn primary" href="results/trend_breakout_v2/report.html">查看主策略完整回测研报</a>')
     if "results/growth_board/report.html" in files:
         entry_links.append('<a class="btn ghost" href="results/growth_board/report.html">查看成长板块策略研报</a>')
+
+    # 择时提醒：任一策略择时未通过时置顶警示，否则显示通过状态
+    alert_parts = []
+    if not timing_ok:
+        detail = (f"（全A等权指数近 {tw} 日涨跌幅 {trig_txt}，阈值 {pct(thr, 0)}）"
+                  if trig is not None else "")
+        alert_parts.append(
+            f'<div class="alert danger"><b>⚠️ 择时提醒（主策略 · 急跌熔断）：未通过</b> — {esc(timing_note)}{detail}。'
+            f'本期主策略不新开仓，下方清单为条件候选观察名单。</div>'
+        )
+    g_pred = growth_pred or {}
+    if g_pred and not bool(g_pred.get("timing_ok", True)):
+        g_note = g_pred.get("timing_note") or "成长板块择时未通过，本期不新开仓（空仓观察）"
+        alert_parts.append(
+            f'<div class="alert warn"><b>⚠️ 择时提醒（成长策略 · MA20）：未通过</b> — {esc(g_note)}。'
+            f'本期成长策略不新开仓，成长候选表为观察名单。</div>'
+        )
+    if not alert_parts:
+        alert_parts.append(
+            f'<div class="alert ok"><b>✅ 择时状态：</b>主策略急跌熔断通过（全A等权{tw}日 {trig_txt}）；'
+            f'成长策略 MA20 择时通过，本期两套策略均按信号正常开仓。</div>'
+        )
+    alert_banner = "".join(alert_parts)
+    main_timing_note = (
+        '<p class="note" style="color:#a12a1e"><b>⚠️ 本期主策略风控择时未通过：上表为条件候选观察名单，'
+        '本期不新开仓（空仓观察）。</b></p>' if not timing_ok else ""
+    )
     replacements = {
+        "__ALERT_BANNER__": alert_banner,
+        "__MAIN_TIMING_NOTE__": main_timing_note,
         "__TITLE__": f"A股量化选股 · 每日预测结果（{date_label or '—'}）",
         "__H1__": "A股量化选股 · 每日预测结果",
         "__DATE__": esc(date_label or "—"),

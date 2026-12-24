@@ -23,6 +23,7 @@ NAV_LABELS = {
     'factor_only': '纯因子Top10',
     'trend_base': '+趋势基底',
     'near_high': '+贴近前高',
+    'main_no_timing': '无择时对照',
     'main': '主策略(最终)',
 }
 NAV_COLORS = {
@@ -30,9 +31,11 @@ NAV_COLORS = {
     'factor_only': '#c47b13',
     'trend_base': '#2c5cc5',
     'near_high': '#7b4fc4',
+    'main_no_timing': '#1a9c62',
     'main': '#d9382e',
 }
 MAIN_LABEL = '主策略-低波缩量突破(最终)'
+NO_TIMING_LABEL = '主策略-无择时对照'
 
 
 def pct(x, digits=2):
@@ -161,10 +164,28 @@ def build():
     perf = s['performance']
     seg = s['segments']
     ex = s['excess']
+    timing = s.get('timing') or {}
+    timing_ok = bool(timing.get('last_ok', True))
+    tw = int(timing.get('window', 20))
+    thr = timing.get('threshold', -0.10)
+    trig = timing.get('last_trigger')
     main = perf[MAIN_LABEL]
+    no_timing = perf.get(NO_TIMING_LABEL) or {}
     bench = perf['全A等权基准']
     main_oos = seg[f'{MAIN_LABEL}|OOS_2024_2026']
+    no_timing_oos = seg.get(f'{NO_TIMING_LABEL}|OOS_2024_2026') or {}
     bench_oos = seg['全A等权基准|OOS_2024_2026']
+    if timing_ok:
+        timing_banner = (
+            f"<div class='banner ok'><b>风控择时：通过</b> — 全A等权指数近 {tw} 日涨跌幅 "
+            f"{pct(trig)} ≥ 阈值 {pct(thr, 0)}，本期按 Top10 信号正常开仓。</div>"
+        )
+    else:
+        timing_banner = (
+            f"<div class='banner bad'><b>⚠️ 风控择时提醒：未通过</b> — 全A等权指数近 {tw} 日涨跌幅 "
+            f"{pct(trig)} &lt; 阈值 {pct(thr, 0)}，触发急跌熔断，本期不新开仓（空仓观察）；"
+            f"下方清单为条件候选观察名单。</div>"
+        )
 
     # 因子 IC 表
     ic_m = ic_is.merge(ic_oos, on='factor', suffixes=('_IS', '_OOS'))
@@ -180,7 +201,7 @@ def build():
     # 绩效对比表
     perf_rows = ''
     for label in ['全A等权基准', '主策略-纯因子Top10', '主策略-因子+趋势基底',
-                  '主策略-因子+贴近前高', MAIN_LABEL]:
+                  '主策略-因子+贴近前高', NO_TIMING_LABEL, MAIN_LABEL]:
         if label not in perf:
             continue
         p = perf[label]
@@ -191,7 +212,7 @@ def build():
 
     # 分段绩效表
     seg_rows = ''
-    for label in ['全A等权基准', MAIN_LABEL]:
+    for label in ['全A等权基准', NO_TIMING_LABEL, MAIN_LABEL]:
         a = seg[f'{label}|IS_2013_2023']
         b = seg[f'{label}|OOS_2024_2026']
         cls = " class='hl'" if label == MAIN_LABEL else ''
@@ -285,6 +306,9 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 .small{{font-size:12px;color:var(--sub)}}
 .src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
 .warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
+.banner{{border-radius:10px;padding:12px 18px;margin:0 0 18px;font-size:13.5px;border:1px solid}}
+.banner.ok{{background:#eef8f2;border-color:#bde3cd;color:#1a6b47}}
+.banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
 .disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
 @media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}}}
 </style></head><body><div class="wrap">
@@ -294,6 +318,8 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <div class="meta">数据截止 {s['latest_date']} 收盘 ｜ 回测区间 2013-01-01 ~ {s['latest_date']} ｜ 沪深全 A（非 ST/退市）｜ 来源：本地 DuckDB（AKShare 免费源）</div>
 </header>
 
+{timing_banner}
+
 <div class="tldr">
 <h2>核心结论（先看这里）</h2>
 <p><b>唯一正式策略：8 因子 / 6 维 + 形态硬约束，Top 10 等权，10 日调仓/持有。</b>
@@ -302,7 +328,10 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 夏普 <b>{num(main['sharpe'])}</b>、最大回撤 <b>{pct(main['max_drawdown'])}</b>；
 样本外（2024-01 ~ {s['latest_date']}）年化 <span class="pos">{pct(main_oos['annual_return'])}</span>、
 夏普 <b>{num(main_oos['sharpe'])}</b>、最大回撤 <b>{pct(main_oos['max_drawdown'])}</b>，
-相对全 A 等权基准（{pct(bench_oos['annual_return'])}）年化超额 <b>{pct(ex['vs_bench_oos']['annual_excess'])}</b>。</p>
+相对全 A 等权基准（{pct(bench_oos['annual_return'])}）年化超额 <b>{pct(ex['vs_bench_oos']['annual_excess'])}</b>；
+并加入<b>急跌熔断风控择时</b>（全 A 等权指数近 20 日跌幅 ≤ -10% 时本期空仓）：无择时对照年化 {pct(no_timing['annual_return'])} / 夏普 {num(no_timing['sharpe'])} / 回撤 {pct(no_timing['max_drawdown'])}，
+含择时后 {pct(main['annual_return'])} / {num(main['sharpe'])} / {pct(main['max_drawdown'])}，
+样本外最大回撤由 {pct(no_timing_oos['max_drawdown'])} 收窄至 {pct(main_oos['max_drawdown'])}。</p>
 <div class="kpis">
 <div class="kpi"><div class="v">{pct(main['annual_return'])}</div><div class="l">全样本年化（2013–2026）</div></div>
 <div class="kpi"><div class="v">{num(main['sharpe'])}</div><div class="l">全样本夏普比率</div></div>
@@ -324,12 +353,14 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <tr><td>资金强度</td><td>主力承接而非追高</td><td>quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）</td><td>识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号</td></tr>
 <tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM（账面市值比）参与综合打分（权重 14.2%）并用于共振分级；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）</td></tr>
 <tr><td>排除条件</td><td>排除 ST / 亏损 / 停牌 / 次新</td><td>非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板</td><td>基础风控（ST 用当前名称近似，见风险提示）</td></tr>
+<tr><td>风控择时</td><td>系统性急跌时空仓避险</td><td>全 A 等权指数近 20 日涨跌幅 ≥ -10% 才开新仓；跌破则本期不新开仓（空仓观察）</td><td>避开踩踏式下跌；常态弱势仍保留低波价值防御 alpha</td></tr>
 </table>
 <h3>组合公式</h3>
 <div class="formula">Score = Σ(w_i × rank_z(factor_i))   [8 因子 / 6 维加权，见下表]
 入选 = (收盘 &gt; MA60) AND (MA20 &gt; MA60) AND (收盘 ≥ 0.92 × 60日最高)
       AND (VCP收缩) AND (20日波动高于同板块中位数) AND (量比 &lt; 1.5)
       AND (20日涨幅 &lt; 35%) AND (20日最大日涨幅 &lt; 8.5%)
+      AND (全A等权指数近20日涨跌幅 ≥ -10%)   # 急跌熔断风控择时，跌破则本期空仓
       AND 排除条件(ST/退市/次新/停牌/低价/低流动性/触板)
 排序 = Score 降序，取前 10 只等权；核心候选 &lt; 5 只则空仓</div>
 <p class="small"><b>共振分级</b>：技术维（趋势基底 + 贴近前高）、量价维（波动收缩 + 不追高）、价值维（BM 中位数以上）三维同时满足 = 🔥三维共振；满足两维 = ✅双维共振；一维 = 🟡单维达标。</p>
@@ -354,6 +385,14 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <h2 class="sec">三、验证回测与条件逐层消融</h2>
 <p><b>净值曲线</b>（起点 2013-01-01 = 1.0；精确日度净值见 <code>results/trend_breakout_v2/nav_curves.csv</code>）</p>
 {nav_svg}
+
+<h3>风控择时（急跌熔断）规则与效果</h3>
+<p class="small"><b>规则</b>：{timing.get('rule', '')}。调仓日通过率 <b>{pct(timing.get('rebal_exposure'), 1)}</b>，历史共跳过 {timing.get('skipped_rebal', 0)} 个调仓日。
+对照效果：无择时 {pct(no_timing['annual_return'])} / 夏普 {num(no_timing['sharpe'])} / 回撤 {pct(no_timing['max_drawdown'])} →
+含择时 <b>{pct(main['annual_return'])} / 夏普 {num(main['sharpe'])} / 回撤 {pct(main['max_drawdown'])}</b>；
+样本外年化 {pct(no_timing_oos.get('annual_return'))} → {pct(main_oos['annual_return'])}，
+样本外回撤 {pct(no_timing_oos.get('max_drawdown'))} → {pct(main_oos['max_drawdown'])}。
+该机制仅在极端急跌期触发，不改变常态选股；若全 A 指数 20 日跌幅触发阈值，本期发布为空仓提醒。</p>
 
 <h3>全样本绩效对比（2013-01 ~ {s['latest_date']}，10 日调仓 / 持有）</h3>
 <table>
@@ -380,7 +419,8 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 
 <section>
 <h2 class="sec">四、最新交易日预测股票清单（{s['latest_date']} 收盘信号）</h2>
-<p>按主策略 V3.0（低波缩量突破准备 + 尾部风险过滤）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
+<p>按主策略 V3.0（低波缩量突破准备 + 尾部风险过滤 + 急跌熔断风控择时）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
+{"<p class='small' style='color:#a12a1e'><b>本次风控择时未通过：</b>以上为条件候选观察名单，本期不新开仓（空仓观察）。</p>" if not timing_ok else ""}
 <p class="small">本期板块分布：{board_mix_text}。选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所。</p>
 <table>
 <tr><th>#</th><th>代码</th><th>名称</th><th>板块</th><th>共振级别</th><th>综合分</th><th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th><th>负偏度</th><th>成交额(亿)</th><th>市值(亿)</th></tr>
@@ -416,6 +456,20 @@ tr.hl{{background:#fff6f4;font-weight:600}}
         'date': s.get('latest_date', ''),
         'generated_at': pd.Timestamp.now(tz='Asia/Shanghai').strftime('%Y-%m-%d %H:%M CST'),
         'main': clean_records(latest, name_map),
+        'timing_ok': timing_ok,
+        'timing_note': (
+            f"风控择时通过：全A等权指数近 {tw} 日涨跌幅 {pct(trig)} ≥ 阈值 {pct(thr, 0)}"
+            if timing_ok else
+            f"风控择时未通过：全A等权指数近 {tw} 日涨跌幅 {pct(trig)} < 阈值 {pct(thr, 0)}，本期不新开仓（空仓观察）"
+        ),
+        'timing': {
+            'rule': timing.get('rule', ''),
+            'window': tw,
+            'threshold': thr,
+            'last_trigger': trig,
+            'last_bench': timing.get('last_bench'),
+            'rebal_exposure': timing.get('rebal_exposure'),
+        },
         'metrics': {
             'annual_return': main['annual_return'],
             'sharpe': main['sharpe'],

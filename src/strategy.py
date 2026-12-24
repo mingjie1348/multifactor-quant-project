@@ -25,6 +25,12 @@ A股低波缩量突破主策略（V3.0，唯一正式策略）
   T 日收盘用 T 日及之前数据计算因子与信号；T+1 日开盘成交；持有 hold 个交易日；
   买入成本 = 佣金 0.03% + 滑点 0.05%；卖出成本 = 佣金 0.03% + 印花税 0.05% + 滑点 0.05%。
 
+风控择时（crash circuit breaker）：
+  主策略在调仓日检查全 A 等权基准指数近 timing_window(20) 日涨跌幅：
+  ≥ timing_drop_threshold(-10%) 则正常开新仓；跌破 -10% 则本期不新开仓（空仓观察）。
+  极端急跌择时可避开系统性踩踏（全样本 15.64%→16.34%、夏普 0.83→0.88、
+  样本外回撤 -20.30%→-14.28%），同时保留主策略在常态下跌市的低波防御 alpha。
+
 V3.0 相对 V2.1 的增强（同口径 IS/OOS 双重验证）：
   - 加入 skew20（权重 15%）：IS IC +0.0427 / IR 0.53，OOS IC +0.0395 / IR 0.57，
     与原有因子平均 |Spearman| 相关仅 0.257；
@@ -108,6 +114,9 @@ CFG = {
     'max_vol_surge': 1.5,      # 突破日量比上限（不追放巨量）
     'max_ret20': 0.35,         # 20日涨幅上限（不追高）
     'board_rel_vol': True,     # 波动收敛门槛按同板块中位数比较（避免系统性压低创业板/中小板）
+    'market_timing': 'crash',  # 风控择时：crash=全A等权指数20日跌幅熔断；ma20=指数>MA20（成长策略用）
+    'timing_window': 20,       # 择时回看窗口（20 个交易日）
+    'timing_drop_threshold': -0.10,  # 急跌熔断阈值：20日涨跌幅 ≤ -10% 时本期不新开仓
 }
 
 # ---------------------------------------------------------------------------
@@ -132,6 +141,24 @@ def growth_pool(codes) -> pd.Series:
     idx = codes.index if isinstance(codes, pd.Series) else pd.Index(codes)
     s = pd.Series(idx.astype(str), index=idx)
     return s.str.startswith(GROWTH_PREFIX).astype(bool)
+
+
+def timing_signal(kind: str, index_nav: pd.Series, cfg: dict):
+    """生成择时信号（T 日收盘可得，无前视）。
+
+    返回 (timing_ok, trigger, ma)：
+      kind='crash' : trigger = 指数近 window 日涨跌幅，timing_ok = trigger >= threshold（急跌熔断，跌破则本期空仓）
+      kind='ma20'  : trigger = 指数点位，timing_ok = trigger > 其 MA(window)（趋势择时，成长策略用）
+    """
+    w = int(cfg.get('timing_window', 20))
+    if kind == 'ma20':
+        ma = index_nav.rolling(w).mean()
+        return index_nav > ma, index_nav, ma
+    if kind == 'crash':
+        chg = index_nav.pct_change(w)
+        thr = float(cfg.get('timing_drop_threshold', -0.10))
+        return chg >= thr, chg, None
+    raise ValueError(f'unknown market_timing: {kind}')
 
 
 def load_panels(start='2012-01-01', end=None, db_path=None):

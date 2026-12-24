@@ -144,6 +144,36 @@ jobs:
           python make_trend_report.py
           python make_growth_report.py
 
+      - name: 择时提醒（写入运行摘要）
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          def load(path):
+              try:
+                  return json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
+              except Exception:
+                  return {}
+
+          main = load('results/predictions.json')
+          growth = load('results/growth_predictions.json')
+          lines = ['## 择时提醒']
+          if main:
+              ok = bool(main.get('timing_ok', True))
+              lines.append(f"- {'✅' if ok else '⚠️'} 主策略（急跌熔断）：{'通过' if ok else '未通过'} — {main.get('timing_note', '')}")
+          if growth:
+              ok = bool(growth.get('timing_ok', True))
+              lines.append(f"- {'✅' if ok else '⚠️'} 成长策略（MA20）：{'通过' if ok else '未通过'} — {growth.get('timing_note', '')}")
+          if len(lines) > 1:
+              text = '\n'.join(lines)
+              print(text)
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fp:
+                  fp.write(text + '\n')
+          PY
+
       - name: 构建静态站点
         run: python scripts/build_pages.py --out site
 
@@ -152,6 +182,7 @@ jobs:
           test -s site/index.html
           test -s site/results/trend_breakout_v2/report.html
           test -s site/results/growth_board/report.html
+          test -s site/results/predictions.json
           test -s site/results/growth_predictions.json
           test -f site/.nojekyll
           echo "SITE_SIZE=$(du -sh site | cut -f1)"

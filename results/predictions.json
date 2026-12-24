@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "generated_at": "2026-12-24 22:09 CST",
+  "generated_at": "2026-12-24 23:09 CST",
   "main": [
     {
       "order_book_id": "600928",
@@ -163,14 +163,24 @@
       "name": "上港集团"
     }
   ],
+  "timing_ok": true,
+  "timing_note": "风控择时通过：全A等权指数近 20 日涨跌幅 7.61% ≥ 阈值 -10%",
+  "timing": {
+    "rule": "全A等权指数近 20 日涨跌幅 ≥ -10% 才开新仓（跌破则本期不新开仓、空仓观察）",
+    "window": 20,
+    "threshold": -0.1,
+    "last_trigger": 0.0760857253737599,
+    "last_bench": 1.8543012524209672,
+    "rebal_exposure": 0.9323529411764706
+  },
   "metrics": {
-    "annual_return": 0.15639048099745678,
-    "sharpe": 0.8342697025813192,
-    "max_drawdown": -0.25457154325879994,
-    "oos_annual_return": 0.13654115237296693,
-    "oos_sharpe": 0.8100331674278426,
-    "oos_max_drawdown": -0.20299460283634918,
+    "annual_return": 0.1633753508283975,
+    "sharpe": 0.8815436474157486,
+    "max_drawdown": -0.25386721775421506,
+    "oos_annual_return": 0.1445798489432395,
+    "oos_sharpe": 0.8639737060151088,
+    "oos_max_drawdown": -0.14280721033132193,
     "bench_annual_return": 0.04195552851370832,
-    "excess_annual": 0.14810598550540943
+    "excess_annual": 0.15580230956304408
   }
 }
