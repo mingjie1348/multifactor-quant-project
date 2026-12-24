@@ -28,6 +28,29 @@ def num(x, digits=2):
     return f'{x:.{digits}f}'
 
 
+def clean_records(df, name_map):
+    """将预测清单 DataFrame 转为可 JSON 序列化的记录列表，并补充股票名称。"""
+    if df is None or df.empty:
+        return []
+    out = []
+    for _, row in df.iterrows():
+        rec = {}
+        for k, v in row.items():
+            if isinstance(v, np.integer):
+                v = int(v)
+            elif isinstance(v, np.floating):
+                v = float(v)
+                if np.isnan(v) or np.isinf(v):
+                    v = None
+            elif pd.isna(v):
+                v = None
+            rec[str(k)] = v
+        code = str(rec.get('order_book_id', '')).zfill(6)
+        rec.setdefault('name', name_map.get(code, ''))
+        out.append(rec)
+    return out
+
+
 def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bold=None):
     """纯内联 SVG 折线图（无需外部 JS/CSS 依赖，离线可渲染）。"""
     pad_l, pad_r, pad_t, pad_b = 55, 20, 28, 34
@@ -481,6 +504,17 @@ V2 将「不追高 + 波动收敛 + 量能稳定 + 价值」纳入因子群与�
 
 </div>
 </body></html>"""
+
+    # 导出预测结果 JSON（供 Pages 首页直接展示每日预测股票清单）
+    predictions = {
+        'date': s.get('latest_date', ''),
+        'generated_at': pd.Timestamp.now(tz='Asia/Shanghai').strftime('%Y-%m-%d %H:%M CST'),
+        'v2_main': clean_records(latest, name_map),
+        'v3_cap2': clean_records(v3_cap2 if 'v3_cap2' in locals() else None, name_map),
+        'v3_neutral_cap': clean_records(v3_ncap if 'v3_ncap' in locals() else None, name_map),
+    }
+    with open(os.path.join(RESULTS_DIR, 'predictions.json'), 'w', encoding='utf-8') as fp:
+        json.dump(predictions, fp, ensure_ascii=False, indent=2, default=str)
 
     out_path = os.path.join(OUT, 'report.html')
     with open(out_path, 'w', encoding='utf-8') as fp:

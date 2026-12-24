@@ -353,7 +353,7 @@ python3 make_trend_report.py  # 报告已并入第七节 V3 验证
 
 ## GitHub Actions 与 Pages 部署
 
-线上页面地址：`https://mingjie1348.github.io/multifactor-quant-project/`（Pages 来源已设为 **GitHub Actions**）。
+线上页面地址：`https://mingjie1348.github.io/multifactor-quant-project/`（Pages 来源已设为 **GitHub Actions**）。首页直接展示每日预测股票结果（V2 主策略、V3 行业约束/中性化清单，含代码、名称、综合分与量价指标），由 `make_trend_report.py` 导出 `results/predictions.json` 后经 `scripts/build_pages.py` 生成静态页面；完整回测研报与图表仍保留在「完整研报」与文件列表中。
 
 - `.github/workflows/daily_research.yml`：**云端全自动主链路**。每交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持在 Actions 页手动点 **Run workflow**，可勾选 `full_rebuild` 强制全量或指定 `end_date`。
   - **数据缓存与断点续传**：`actions/cache@v4` 同时缓存 `data/market.duckdb` 与 `data/cache` 分块（保留最近 2 份，约 2.4G/份）；首次无缓存时全量下载直下到当天，中断重跑可从已下载分块继续；此后每日仅 `src.updater` 增量更新。
