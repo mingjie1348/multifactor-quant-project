@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: 语法编译检查
-        run: python -m compileall -q main.py make_trend_report.py run_trend_breakout.py run_trend_v2.py run_trend_v3.py src scripts
+        run: python -m compileall -q main.py run_strategy.py make_trend_report.py src scripts
       - name: 静态报告生成脚本兼容性（不依赖 Windows 路径）
         run: |
           ! grep -n "/mnt/c/" make_trend_report.py

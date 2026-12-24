@@ -1,7 +1,7 @@
 name: 每日全自动研究 & Pages 发布
 
-# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情+因子增量更新（首次全量）
-# → 因子检验/回测 → 生成 HTML 研报 → 构建并发布 GitHub Pages。
+# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情增量更新（首次全量）
+# → 主策略因子检验/回测 → 生成 HTML 研报与预测 JSON → 构建并发布 GitHub Pages。
 # 优化要点：
 # 1. 缓存 data/market.duckdb 与 data/cache（分块断点续传），中断后重跑不从头下载；
 # 2. 首次无缓存时全量下载直下到目标日期，此后每个交易日仅做增量更新；
@@ -72,7 +72,21 @@ jobs:
           restore-keys: |
             quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-
 
-      - name: 更新行情与因子（首次全量 / 后续增量）
+      - name: 清理遗留因子表（factor_panel / factor_meta）
+        run: |
+          python - <<'PY'
+          from src.storage import get_store
+          store = get_store()
+          con = store.connect()
+          for tbl in ('factor_panel', 'factor_meta'):
+              if store.has_table(tbl, con):
+                  con.execute(f'DROP TABLE {tbl}')
+                  print(f'已删除遗留表 {tbl}')
+          con.execute('CHECKPOINT')
+          store.close()
+          PY
+
+      - name: 更新行情（首次全量 / 后续增量）
         env:
           FULL_REBUILD: ${{ inputs.full_rebuild }}
           END_DATE: ${{ inputs.end_date }}
@@ -120,11 +134,8 @@ jobs:
           python -m src.storage checkpoint
           python -m src.storage info
 
-      - name: 因子检验与组合回测
-        run: |
-          python main.py
-          python run_trend_v2.py
-          python run_trend_v3.py
+      - name: 因子检验与主策略回测
+        run: python main.py
 
       - name: 生成 HTML 研报
         run: python make_trend_report.py
