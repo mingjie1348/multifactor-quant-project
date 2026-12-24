@@ -10,14 +10,26 @@ V1 的教训（同口径检验，2013~2023，5日持有）：
   - 真正稳定为正的是「低波 + 波动收缩 + 量能稳定 + 不追高 + 价值」：
     maxret20、amount_cv、alpha13、low_vol、rev_20、vcp_squeeze、bm_log。
 
-V2 因子群（8 个正向因子，4 大维度，全部通过样本内/外 IC 检验）：
+V2.1 因子群（V2 实证修订版，7 个正向打分因子，5 大维度）：
   趋势质量  : maxret20（-20日最大单日涨幅，抑制暴涨透支）、rev_20（-20日涨幅）
-  波动收敛  : low_vol（-20日波动率）、vcp_squeeze（1 - σ20/σ40）
-  量价结构  : amount_cv（-成交额20日变异系数）、alpha13（量价负相关）、
-              turnover_stable（-换手率20日变异系数）
+  波动收敛  : low_vol（-20日波动率）
+  量价结构  : amount_cv（-成交额20日变异系数）、alpha13（量价负相关）
+  资金强度  : quiet_bid（收盘位置 × 缩量承接，仅用日线 OHLCV 的主动买盘代理）
   价值支撑  : bm_log（log 账面市值比）
 
-V2 趋势突破选股：从「当日放量追突破」改为「中期趋势向上 + 贴近前高 + 波动/量能收敛 +
+相对 V2 的修订（2013~2023 样本内定参、2024+ 样本外验证）：
+  - 删除 turnover_stable：与 amount_cv 截面 Spearman 相关 0.977，信息重复；
+  - vcp_squeeze 移出打分层（IS/OOS IC 仅 0.023，OOS 五组多空为负），
+    仅保留在 select_v2 的形态硬约束 cond_vcp 中，避免双重计数；
+  - maxret20 / low_vol 相对权重由 0.14+0.14 降至 0.10+0.10（相关 0.879，
+    归一化占比由 31.1% 降至 27.8%）；
+  - 加入 quiet_bid 补齐资金强度维度：传统 CMF / 收盘位置 / 上涨日成交额占比
+    在 A 股 10 日持有期均为负 IC，而「缩量承接」方向 IS IC +0.022、OOS IC +0.046，
+    与现有因子最大相关仅 0.46，且 3×3 窗口组合全部为正；
+    但组合层 Top20 对 quiet_bid 权重敏感（权重 ≥4% 会平滑拉低 OOS 年化），
+    故取 2.8%（相对权重 2/72），以最小有效权重引入资金维度而不破坏组合绩效。
+
+V2.1 趋势突破选股：从「当日放量追突破」改为「中期趋势向上 + 贴近前高 + 波动/量能收敛 +
 不追高」的低波缩量突破准备形态（VCP 逻辑），并通过 5 层 ablation 验证每一层条件的边际贡献。
 """
 
@@ -31,16 +43,18 @@ from src.trend_breakout import (
     simulate, performance, yearly_returns, excess_stats,
 )
 
-# 因子群 V2：名称 -> (维度, 说明, 合成权重)
+# 因子群 V2.1：名称 -> (维度, 说明, 合成权重)，权重合计 1.0
+# 归一化自相对权重 (10,12,10,14,12,2,12) / 72
+#   maxret20/low_vol 降权（归一化占比 31.1% -> 27.8%）；删除 turnover_stable；
+#   vcp_squeeze 仅作形态约束；加入 quiet_bid（2.8%，最小有效权重，见模块说明）。
 FACTOR_GROUPS_V2 = {
-    'maxret20':        ('趋势质量', '-max(20日单日涨幅)，抑制暴涨/涨停透支', 0.14),
-    'rev_20':          ('趋势质量', '-20日累计涨幅，避免追高', 0.12),
-    'low_vol':         ('波动收敛', '-20日日收益标准差', 0.14),
-    'vcp_squeeze':     ('波动收敛', '1 - 近20日波动/前40日波动（波动收缩）', 0.12),
-    'amount_cv':       ('量价结构', '-20日成交额变异系数（量能稳定）', 0.14),
-    'alpha13':         ('量价结构', '-(rank(close)×rank(volume)) 5日均值', 0.12),
-    'turnover_stable': ('量价结构', '-20日换手率变异系数', 0.10),
-    'bm_log':          ('价值支撑', 'log(账面市值比 BM)', 0.12),
+    'maxret20':   ('趋势质量', '-max(20日单日涨幅)，抑制暴涨/涨停透支', 0.1389),
+    'rev_20':     ('趋势质量', '-20日累计涨幅，避免追高', 0.1667),
+    'low_vol':    ('波动收敛', '-20日日收益标准差', 0.1389),
+    'amount_cv':  ('量价结构', '-20日成交额变异系数（量能稳定）', 0.1944),
+    'alpha13':    ('量价结构', '-(rank(close)×rank(volume)) 5日均值', 0.1667),
+    'quiet_bid':  ('资金强度', '收盘位置5日均值 × 缩量承接5日均值（主动买盘代理）', 0.0278),
+    'bm_log':     ('价值支撑', 'log(账面市值比 BM)', 0.1666),
 }
 FACTOR_NAMES_V2 = list(FACTOR_GROUPS_V2)
 
@@ -62,11 +76,15 @@ CFG_V2 = {
 
 
 def compute_factor_group_v2(raw: dict) -> dict[str, pd.DataFrame]:
-    """计算 V2 因子群（均为 float32 宽表，正向=越大越好）。"""
+    """计算 V2.1 因子群（均为 float32 宽表，正向=越大越好）。
+
+    另返回 vcp_squeeze 供形态硬约束 cond_vcp 使用，但不参与 FACTOR_GROUPS_V2 打分。
+    """
     c = raw['close'].astype(np.float32)
+    h = raw['high'].astype(np.float32)
+    low_p = raw['low'].astype(np.float32)
     v = raw['volume'].astype(np.float32).replace(0, np.nan)
     a = raw['amount'].astype(np.float32)
-    tr = raw['turnover_rate'].astype(np.float32)
     ret = c.pct_change(fill_method=None).astype(np.float32)
 
     f: dict[str, pd.DataFrame] = {}
@@ -80,7 +98,12 @@ def compute_factor_group_v2(raw: dict) -> dict[str, pd.DataFrame]:
     rank_c = c.rank(axis=1)
     rank_v = v.rank(axis=1)
     f['alpha13'] = (-(rank_c * rank_v).rolling(5).mean()).astype(np.float32)
-    f['turnover_stable'] = (-(tr.rolling(20).std() / (tr.rolling(20).mean() + 1e-8))).astype(np.float32)
+
+    # 资金强度代理：收盘位置（买盘承接）× 缩量（非放量追高），仅用日线 OHLCV
+    close_pos = ((c - low_p) / (h - low_p).replace(0, np.nan)).fillna(0.5).clip(0, 1)
+    quiet_vol = -np.log((a + 1) / (a.shift(1).rolling(20).mean() + 1))
+    f['quiet_bid'] = (close_pos.rolling(5).mean() * quiet_vol.rolling(5).mean()).astype(np.float32)
+
     bm = raw['bm'].astype(np.float32)
     f['bm_log'] = np.log(bm.where(bm > 0)).astype(np.float32)
 

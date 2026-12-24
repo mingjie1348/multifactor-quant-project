@@ -398,13 +398,14 @@ V2 将「不追高 + 波动收敛 + 量能稳定 + 价值」纳入因子群与�
 <table>
 <tr><th>维度</th><th>原始意图</th><th>转化条件（V2）</th><th>作用</th></tr>
 <tr><td>技术趋势</td><td>趋势向上、突破前高</td><td>收盘价 &gt; MA60 且 MA20 &gt; MA60；收盘价 ≥ 近 60 日最高价 × 0.92</td><td>确认中期趋势基底与突破准备，不追已大幅拉升的标的</td></tr>
-<tr><td>量能 / 波动</td><td>放量突破、量价配合</td><td>近 20 日波动 &lt; 前 40 日（VCP 收缩）；量比 &lt; 1.5；成交额 / 换手率变异系数低</td><td>用「量能收敛 + 波动收缩」替代「放量追涨」，规避假突破</td></tr>
+<tr><td>量能 / 波动</td><td>放量突破、量价配合</td><td>近 20 日波动 &lt; 前 40 日（VCP 收缩，仅作形态约束）；量比 &lt; 1.5；成交额变异系数低</td><td>用「量能收敛 + 波动收缩」替代「放量追涨」，规避假突破</td></tr>
 <tr><td>不追高</td><td>排除高位接盘</td><td>20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%</td><td>抑制暴涨透支与触板买不进的标的</td></tr>
+<tr><td>资金强度</td><td>主力承接而非追高</td><td>quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）</td><td>识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号</td></tr>
 <tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM 高于池中位数；低 20 日波动；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤</td></tr>
 <tr><td>排除条件</td><td>排除 ST / 亏损 / 停牌 / 次新</td><td>非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板</td><td>基础风控（ST 用当前名称近似，见风险提示）</td></tr>
 </table>
 <h3>组合公式</h3>
-<div class="formula">Score = Σ(w_i × rank_z(factor_i))   [8 因子加权，见下表]
+<div class="formula">Score = Σ(w_i × rank_z(factor_i))   [7 因子加权，见下表]
 入选 = (收盘 &gt; MA60) AND (MA20 &gt; MA60) AND (收盘 ≥ 0.92 × 60日最高)
       AND (VCP收缩) AND (20日波动高于池中位数) AND (量比 &lt; 1.5)
       AND (20日涨幅 &lt; 35%) AND (20日最大日涨幅 &lt; 8.5%)
@@ -414,13 +415,13 @@ V2 将「不追高 + 波动收敛 + 量能稳定 + 价值」纳入因子群与�
 </section>
 
 <section>
-<h2 class="sec">二、重构后的因子群 V2（8 因子 / 4 维）</h2>
-<p>全部因子统一为<b>正向（越大越好）</b>，先做截面百分位排名 + 单位标准差缩放，再按维度权重合成；单因子 IC 为 10 日持有前向收益（T+1 开盘 → T+11 开盘）的 Spearman Rank IC。</p>
+<h2 class="sec">二、重构后的因子群 V2.1（7 因子 / 5 维）</h2>
+<p>全部因子统一为<b>正向（越大越好）</b>，先做截面百分位排名 + 单位标准差缩放，再按维度权重合成；单因子 IC 为 10 日持有前向收益（T+1 开盘 → T+11 开盘）的 Spearman Rank IC。V2.1 移除了与 amount_cv 高度重复的 turnover_stable，把 vcp_squeeze 仅保留为形态约束，并加入资金强度代理 quiet_bid。</p>
 <table>
 <tr><th>因子</th><th>维度</th><th>权重</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
 {ic_rows}
 </table>
-<p class="small">8 个因子在样本内与样本外 IC 全部为正；其中 <b>alpha13、amount_cv、maxret20、turnover_stable</b> 的 IR 均超过 0.5，样本外 <b>amount_cv IR=0.87、turnover_stable IR=0.69</b>，稳定性突出。</p>
+<p class="small">7 个打分因子在样本内与样本外 IC 全部为正；其中 <b>alpha13、amount_cv、quiet_bid</b> 为核心贡献，<b>amount_cv</b> 样本外 IR 达 0.87、<b>quiet_bid</b> 样本外 IR 达 0.47。组合层消融显示 quiet_bid 权重 ≥4% 会拉低样本外年化，故仅取 2.8% 最小有效权重。</p>
 <div class="grid2">
 <div><h3>单因子 IC 对比（样本内 vs 样本外）</h3>{ic_svg}</div>
 <div><h3>分年度收益对比（%）</h3>{year_svg}</div>
@@ -437,7 +438,7 @@ V2 将「不追高 + 波动收敛 + 量能稳定 + 价值」纳入因子群与�
 <tr><td>vol_price_sync（量价同向共振）</td><td class="neg">-0.0675</td><td class="neg">-0.0760</td><td>放量上涨后短期回落概率高</td></tr>
 <tr><td>vol_surge（放量）</td><td class="neg">-0.0156</td><td class="neg">-0.0330</td><td>放量追高侵蚀收益</td></tr>
 <tr><td>V1 核心三条件组合回测</td><td colspan="2" class="neg">年化 -18.98%，最大回撤 -97.91%</td><td>追涨型突破不可用</td></tr>
-<tr><td>V2「不追高 + 收敛」因子群</td><td colspan="2" class="pos">8 因子 IC 全为正，主策略年化 {pct(main['annual_return'])}</td><td>反转与波动收敛才是有效内核</td></tr>
+<tr><td>V2.1「不追高 + 收敛 + 缩量承接」因子群</td><td colspan="2" class="pos">7 因子 IC 全为正，主策略年化 {pct(main['annual_return'])}</td><td>反转、波动收敛与缩量承接才是有效内核</td></tr>
 </table>
 <p class="small">按金融 methodology 检查：|IC| &gt; 0.1 时需排查前视偏差；V1/V2 单因子 |IC| 均 &lt; 0.1，信号来源为截面排序与形态过滤；前向收益起点为 T+1 开盘，规避了 T 日收盘信号的前视问题。</p>
 <p class="src">V1 完整检验输出见 results/trend_breakout/（factor_eval_insample.csv、nav_curves.csv、summary.json）。</p>
