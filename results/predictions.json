@@ -1,10 +1,11 @@
 {
   "date": "2026-12-23",
-  "generated_at": "2026-12-24 20:30 CST",
+  "generated_at": "2026-12-24 22:09 CST",
   "main": [
     {
       "order_book_id": "600928",
       "score": 1.4566818,
+      "board": "主板",
       "close": 3.66,
       "dist_to_60d_high": -0.0780856,
       "vol_ratio": 0.69562095,
@@ -20,6 +21,7 @@
     {
       "order_book_id": "002958",
       "score": 1.379285,
+      "board": "中小板",
       "close": 3.01,
       "dist_to_60d_high": -0.025889933,
       "vol_ratio": 0.7374733,
@@ -35,6 +37,7 @@
     {
       "order_book_id": "603323",
       "score": 1.304346,
+      "board": "主板",
       "close": 4.5,
       "dist_to_60d_high": -0.038461506,
       "vol_ratio": 0.9226336,
@@ -50,6 +53,7 @@
     {
       "order_book_id": "601618",
       "score": 1.238751,
+      "board": "主板",
       "close": 2.51,
       "dist_to_60d_high": -0.041984677,
       "vol_ratio": 0.66539156,
@@ -65,6 +69,7 @@
     {
       "order_book_id": "601169",
       "score": 1.2275114,
+      "board": "主板",
       "close": 6.14,
       "dist_to_60d_high": -0.03154576,
       "vol_ratio": 0.7570162,
@@ -80,6 +85,7 @@
     {
       "order_book_id": "601398",
       "score": 1.1605704,
+      "board": "主板",
       "close": 8.81,
       "dist_to_60d_high": -0.07165432,
       "vol_ratio": 0.9797669,
@@ -95,6 +101,7 @@
     {
       "order_book_id": "601288",
       "score": 1.152894,
+      "board": "主板",
       "close": 7.51,
       "dist_to_60d_high": -0.06823826,
       "vol_ratio": 0.8751822,
@@ -110,6 +117,7 @@
     {
       "order_book_id": "601728",
       "score": 1.147382,
+      "board": "主板",
       "close": 7.02,
       "dist_to_60d_high": -0.047489822,
       "vol_ratio": 0.7899653,
@@ -125,6 +133,7 @@
     {
       "order_book_id": "601000",
       "score": 1.0552592,
+      "board": "主板",
       "close": 5.27,
       "dist_to_60d_high": -0.016791046,
       "vol_ratio": 0.7607246,
@@ -140,6 +149,7 @@
     {
       "order_book_id": "600018",
       "score": 1.0376894,
+      "board": "主板",
       "close": 6.08,
       "dist_to_60d_high": -0.0016420484,
       "vol_ratio": 1.1229812,
@@ -154,13 +164,13 @@
     }
   ],
   "metrics": {
-    "annual_return": 0.1529462794194676,
-    "sharpe": 0.8228129383947234,
-    "max_drawdown": -0.2618040731384794,
-    "oos_annual_return": 0.1384790765107773,
-    "oos_sharpe": 0.8187837630068983,
-    "oos_max_drawdown": -0.20299460283634896,
-    "bench_annual_return": 0.04195709919194468,
-    "excess_annual": 0.14428339672399826
+    "annual_return": 0.15639048099745678,
+    "sharpe": 0.8342697025813192,
+    "max_drawdown": -0.25457154325879994,
+    "oos_annual_return": 0.13654115237296693,
+    "oos_sharpe": 0.8100331674278426,
+    "oos_max_drawdown": -0.20299460283634918,
+    "bench_annual_return": 0.04195552851370832,
+    "excess_annual": 0.14810598550540943
   }
 }

@@ -110,6 +110,29 @@ CFG = {
     'board_rel_vol': True,     # 波动收敛门槛按同板块中位数比较（避免系统性压低创业板/中小板）
 }
 
+# ---------------------------------------------------------------------------
+# 成长板块策略（独立策略，与主策略共用因子/回测引擎，但股票池、持仓数与风控独立）
+#   股票池：创业板（300/301/302）+ 中小板（002/003），仅限深市成长型板块；
+#   持仓  ：综合分 Top 5 等权（成长池更小、单票 alpha 更集中，Top5 显著优于 Top10）；
+#   择时  ：板块等权指数收盘 > 其 20 日均线时才开新仓，否则空仓（压制成长板块回撤）。
+#   因子  ：沿用主策略 8 因子同一套权重（避免在成长池上二次调参过拟合）。
+# ---------------------------------------------------------------------------
+GROWTH_PREFIX = ('300', '301', '302', '002', '003')
+GROWTH_CFG = {
+    **CFG,
+    'max_stocks': 5,
+    'min_stocks': 5,
+    'market_timing': 'ma20',   # 成长板块等权指数 > MA20 才开新仓
+    'timing_window': 20,
+}
+
+
+def growth_pool(codes) -> pd.Series:
+    """成长板块股票池（创业板 300/301/302 + 中小板 002/003），保留原索引。"""
+    idx = codes.index if isinstance(codes, pd.Series) else pd.Index(codes)
+    s = pd.Series(idx.astype(str), index=idx)
+    return s.str.startswith(GROWTH_PREFIX).astype(bool)
+
 
 def load_panels(start='2012-01-01', end=None, db_path=None):
     """从 DuckDB 读取宽表面板（含前复权换算）。"""
@@ -179,7 +202,7 @@ def universe_at(date, raw: dict, inst: pd.DataFrame, cfg: dict, u_cache: dict | 
         prev_c = (raw['prev_close'] if 'prev_close' in raw else raw['close'].shift(1)).loc[ts]
         ret = c / prev_c - 1
         hi = raw['high'].loc[ts]
-        lim = np.where(codes.str.startswith(('300', '301', '688', '689')), 0.195, 0.095)
+        lim = np.where(codes.str.startswith(('300', '301', '302', '688', '689')), 0.195, 0.095)
         limit_up = (ret >= lim) & (c >= hi * 0.999)
         ok &= ~limit_up
     if u_cache is not None:
@@ -230,18 +253,21 @@ def composite_score(z: dict) -> pd.DataFrame:
     return comp.astype(np.float32)
 
 
-def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int) -> pd.DataFrame:
-    """计算主策略因子 Rank IC / IR / 正率 / 5 组多空差。"""
+def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int, cols=None) -> pd.DataFrame:
+    """计算因子 Rank IC / IR / 正率 / 5 组多空差；cols 非空时仅在指定股票池内做截面。"""
     fwd = (raw['close'].shift(-(hold + 1)) / raw['open'].shift(-1) - 1).astype(np.float32)
+    if cols is not None:
+        fwd = fwd[cols]
     rows = []
     for name in FACTOR_NAMES:
-        ic = rank_ic_series(f[name], fwd, rebal_dates).dropna()
+        fac = f[name][cols] if cols is not None else f[name]
+        ic = rank_ic_series(fac, fwd, rebal_dates).dropna()
         if len(ic) < 20:
             continue
         mean_ic, std_ic = float(ic.mean()), float(ic.std())
         grp = []
         for d in rebal_dates[::5]:
-            df = pd.concat([f[name].loc[d].rename('f'), fwd.loc[d].rename('r')], axis=1).dropna()
+            df = pd.concat([fac.loc[d].rename('f'), fwd.loc[d].rename('r')], axis=1).dropna()
             if len(df) < 200:
                 continue
             try:
@@ -259,15 +285,18 @@ def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None):
+def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, pool=None):
     """
     生成选股清单（已按综合分排序）：
       main        : 主策略（趋势基底 + 贴近前高 + 波动收缩/不追高 + 价值 + Top10）
       factor_only : 仅因子群 Top N（消融对照）
       trend_base  : + 中期趋势基底（消融对照）
       near_high   : + 贴近 60 日高点（消融对照）
+    pool: 可选的布尔 Series（index=全部代码），用于把股票池限制在指定板块（成长策略）。
     """
     u = universe_at(date, raw, inst, cfg, u_cache=u_cache)
+    if pool is not None:
+        u = u & pool.reindex(u.index).fillna(False).astype(bool)
     if u.sum() < 100:
         return pd.DataFrame()
     c = raw['close'].loc[date]

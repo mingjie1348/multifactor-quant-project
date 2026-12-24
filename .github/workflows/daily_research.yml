@@ -134,11 +134,15 @@ jobs:
           python -m src.storage checkpoint
           python -m src.storage info
 
-      - name: 因子检验与主策略回测
-        run: python main.py
+      - name: 因子检验与主策略 / 成长策略回测
+        run: |
+          python main.py
+          python run_growth.py
 
-      - name: 生成 HTML 研报
-        run: python make_trend_report.py
+      - name: 生成双策略 HTML 研报与预测 JSON
+        run: |
+          python make_trend_report.py
+          python make_growth_report.py
 
       - name: 构建静态站点
         run: python scripts/build_pages.py --out site
@@ -147,6 +151,8 @@ jobs:
         run: |
           test -s site/index.html
           test -s site/results/trend_breakout_v2/report.html
+          test -s site/results/growth_board/report.html
+          test -s site/results/growth_predictions.json
           test -f site/.nojekyll
           echo "SITE_SIZE=$(du -sh site | cut -f1)"
 

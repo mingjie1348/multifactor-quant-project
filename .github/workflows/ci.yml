@@ -26,14 +26,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: 语法编译检查
-        run: python -m compileall -q main.py run_strategy.py make_trend_report.py src scripts
+        run: python -m compileall -q main.py run_strategy.py run_growth.py make_trend_report.py make_growth_report.py src scripts
       - name: 静态报告生成脚本兼容性（不依赖 Windows 路径）
         run: |
           ! grep -n "/mnt/c/" make_trend_report.py
+          ! grep -n "/mnt/c/" make_growth_report.py
           echo "NO_HARDCODED_WIN_PATH OK"
       - name: Pages 站点构建校验
         run: |
           python scripts/build_pages.py --out /tmp/pages-check
           test -s /tmp/pages-check/index.html
+          test -s /tmp/pages-check/results/growth_board/report.html
           test -f /tmp/pages-check/.nojekyll
           echo "CI_OK $(du -sh /tmp/pages-check | cut -f1)"

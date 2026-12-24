@@ -1,8 +1,13 @@
-# A股低波缩量突破主策略（V3.0）
+# A股低波缩量突破主策略（V3.0）+ 成长板块独立策略（V1.0）
 
 ## 项目简介
 
-基于中国 A 股全市场（沪深非 ST/退市）日频公开数据构建、并经样本内（2013–2023）定参、样本外（2024–至今）验证的**单一正式选股策略**：8 因子 / 6 维 + 形态硬约束，综合分 Top 10 等权，每 10 个交易日调仓，T+1 开盘成交并计入双边佣金、印花税与滑点。
+基于中国 A 股日频公开数据构建、并经样本内（2013–2023）定参、样本外（2024–至今）验证的**两套独立选股策略**：
+
+- **主策略 V3.0（全市场）**：8 因子 / 6 维 + 形态硬约束，综合分 Top 10 等权，每 10 个交易日调仓，T+1 开盘成交并计入双边佣金、印花税与滑点。
+- **成长板块策略 V1.0（创业板 + 中小板）**：沿用同一套 8 因子引擎，独立股票池、综合分 Top 5 等权，并加入成长板块等权指数 MA20 趋势择时（跌破则空仓观察）。
+
+两套策略每日各自输出预测清单与完整研报，由 GitHub Pages 首页同时展示。
 
 - **数据源**：全部免费、免注册，统一通过 AKShare 获取（新浪财经日线、百度股市通市净率、申万宏源行业分类、交易所股票列表）。
 - **数据存储**：单个 DuckDB 库 `data/market.duckdb`（不随仓库上传）；GitHub Actions 按日缓存数据库与下载分块，实现云端全自动重算与 Pages 发布。
@@ -20,14 +25,18 @@
 │   ├── storage.py         # DuckDB 存储层：schema、面板读写、增量追加、CLI
 │   ├── data_loader.py     # 数据下载、缓存、面板组装并写入 DuckDB（全量 + 行情增量）
 │   ├── updater.py         # 行情增量更新入口（python -m src.updater）
-│   └── strategy.py        # 唯一主策略：因子群、股票池、选股、IC 与回测引擎
+│   └── strategy.py        # 主策略 + 成长池定义：因子群、股票池、选股、IC 与回测引擎
 ├── results/
 │   ├── trend_breakout_v2/ # 主策略回测结果、研报 report.html、nav_curves.csv 等
-│   └── predictions.json   # 每日预测股票清单（供 Pages 首页展示）
-├── scripts/build_pages.py # 从 results/ 构建纯静态 Pages 站点
+│   ├── growth_board/      # 成长板块策略回测结果、研报 report.html、nav_curves.csv 等
+│   ├── predictions.json   # 主策略每日预测清单（供 Pages 首页展示）
+│   └── growth_predictions.json # 成长策略每日预测清单（含板块择时状态）
+├── scripts/build_pages.py # 从 results/ 构建纯静态 Pages 站点（双策略）
 ├── main.py                # 主入口（调用 run_strategy.run）
 ├── run_strategy.py        # 主策略回测、因子检验与预测输出
-├── make_trend_report.py   # 生成 HTML 研报与 predictions.json
+├── run_growth.py          # 成长板块策略回测、因子检验与预测输出
+├── make_trend_report.py   # 生成主策略 HTML 研报与 predictions.json
+├── make_growth_report.py  # 生成成长策略 HTML 研报与 growth_predictions.json
 └── .github/workflows/     # ci.yml / daily_research.yml / publish_pages.yml
 ```
 
@@ -41,7 +50,9 @@
 ```bash
 python -m src.data_loader        # 全量下载行情/估值/股票列表/行业分类并写入 DuckDB
 python main.py                   # 主策略因子检验、分层消融回测、最新预测清单
+python run_growth.py             # 成长板块策略因子检验、消融回测、最新预测清单
 python make_trend_report.py      # 生成 results/trend_breakout_v2/report.html 与 predictions.json
+python make_growth_report.py     # 生成 results/growth_board/report.html 与 growth_predictions.json
 python scripts/build_pages.py --out site && python -m http.server 8000 --directory site
 ```
 
@@ -89,9 +100,36 @@ python -m src.storage info                   # 查看数据库状态
 运行命令：
 
 ```bash
-python3 run_strategy.py       # 或 python3 main.py：因子检验、分层消融回测、最新选股
-python3 make_trend_report.py  # 生成研报与 results/predictions.json
+python3 run_strategy.py       # 或 python3 main.py：主策略因子检验、分层消融回测、最新选股
+python3 run_growth.py         # 成长板块策略因子检验、消融回测、最新选股
+python3 make_trend_report.py  # 生成主策略研报与 results/predictions.json
+python3 make_growth_report.py # 生成成长策略研报与 results/growth_predictions.json
 ```
+
+## 成长板块策略 V1.0（创业板 + 中小板 · Top5）
+
+- **股票池**：创业板（300/301/302）+ 中小板（002/003），共 2470 只；不含主板与科创板；同样剔除 ST/退市、上市不足 180 天、成交额 < 5000 万、价格 < 2 元、停牌及触板。
+- **形态条件**：与主策略完全一致（收盘 > MA60 且 MA20 > MA60；收盘 ≥ 近 60 日最高 × 0.92；`vcp_squeeze` > 0 且 20 日波动高于同板块中位数；量比 < 1.5；20 日涨幅 < 35%；20 日内最大单日涨幅 < 8.5%）；波动中位数在同板块内比较（创业板 / 中小板各自取中位数）。
+- **打分与持仓**：沿用主策略同一套 8 因子与权重（不在成长池上二次调参，降低过拟合）；综合分 **Top 5 等权**（成长池更小、单票 alpha 更集中，Top5 显著优于 Top10）。
+- **板块择时**：成长板块等权指数收盘 > 其 MA20 时才开新仓，否则本期空仓；调仓日择时通过率约 55%。
+- **交易口径**：同主策略（T 日收盘信号 → T+1 开盘买 → 持有 10 交易日 → 开盘卖，买 0.08% / 卖 0.13%）。
+- **为何不含科创板**：科创板在固定权重下未提升策略风险调整收益（全样本 16.60% / 回撤 -42.1%，与含中小板口径基本一致），且 20cm 波动更大、历史较短，暂不纳入。
+
+### 同口径验证结果（2013-01 ~ 最新，样本外 2024-01 ~ 最新）
+
+| 策略 | 全样本年化 | 夏普 | 最大回撤 | 样本外年化 | 样本外夏普 | 样本外回撤 |
+|------|-----------|------|----------|-----------|-----------|-----------|
+| 成长板块等权基准 | 5.76% | 0.34 | -70.74% | 1.85% | 0.22 | -36.52% |
+| 成长策略-无择时对照 | 16.55% | 0.79 | -42.09% | 14.27% | 0.69 | -20.20% |
+| **成长策略 V1.0（含 MA20 择时）** | **14.71%** | **0.85** | **-36.04%** | **21.39%** | **1.22** | **-12.77%** |
+
+相对成长板块等权基准：全样本年化超额 13.20%（IR 0.18），样本外年化超额 19.87%（IR 0.47）。加入择时后全样本年化低于无择时对照，但夏普 0.79 → 0.85、最大回撤 -42.09% → -36.04%，样本外年化 14.27% → 21.39%，风险调整后更优。
+
+逐层消融（全样本年化 / 夏普 / 最大回撤）：纯因子 Top5 14.90% / 0.65 / -42.79%；+趋势基底 10.05% / 0.49 / -75.04%；+贴近前高 20.85% / 0.89 / -56.67%；最终形态约束（无择时）16.55% / 0.79 / -42.09%。
+
+> 最新交易日（2026-12-23）成长板块等权指数 2.318 < MA20 2.362，**板块择时未通过 → 本期空仓观察**；`results/growth_board/latest_growth.csv` 与页面列出的是条件候选观察名单（5 只，均为中小板），不是本期持仓。择时通过时该清单即 Top5 等权持仓。
+>
+> 成长策略高波动（2015 年 +117%、2018 年 -36% 量级），建议与主策略组合使用；详见 `results/growth_board/report.html`。
 
 ## 数据存储（DuckDB）
 
@@ -114,7 +152,7 @@ python3 make_trend_report.py  # 生成研报与 results/predictions.json
 
 - `.github/workflows/daily_research.yml`：**云端全自动主链路**。每交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持手动 `Run workflow`（可勾选 `full_rebuild` 或指定 `end_date`）。
   - 缓存 `data/market.duckdb` + `data/cache`（保留最近 2 份，失败也保存缓存）；首次全量直下到目标日期，此后每日仅增量更新；启动时自动清理遗留的 `factor_panel` / `factor_meta` 表以缩小缓存。
-  - 执行链路：`src.data_loader`（仅首次）→ `src.updater` → `main.py` → `make_trend_report.py` → `scripts/build_pages.py` → `upload-pages-artifact@v3` + `deploy-pages@v4`；`results/` 另存构件 14 天。
+  - 执行链路：`src.data_loader`（仅首次）→ `src.updater` → `main.py` → `run_growth.py` → `make_trend_report.py` → `make_growth_report.py` → `scripts/build_pages.py` → `upload-pages-artifact@v3` + `deploy-pages@v4`；`results/`（含 `trend_breakout_v2/` 与 `growth_board/` 及两份预测 JSON）另存构件 14 天。
   - 失败即终止，`deploy` 不执行，线上 Pages 保留上一版；并发串行、权限最小化。
 - `.github/workflows/publish_pages.yml`：轻量发布链路，推送 `results/` 或手动触发时约 20 秒从仓库已有结果构建并发布，不依赖在线数据源。
 - `.github/workflows/ci.yml`：push / PR 时秒级语法与站点构建门禁，零第三方依赖。

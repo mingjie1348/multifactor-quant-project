@@ -5,7 +5,7 @@
     python3 scripts/build_pages.py --out site
 
 设计目标：
-- 首页以「每日预测股票结果」为主：只展示唯一主策略 V3.0 的预测清单与绩效；
+- 首页以「每日预测股票结果」为主：同时展示主策略 V3.0 与成长板块策略（创业板 + 中小板 · Top5）两套独立策略的预测清单与绩效；
 - 只打包 results/ 下的报告（html/png/csv/json），绝不触碰 data/ 下的 DuckDB 与缓存；
 - 无外部 CDN/JS 依赖，离线可查看；
 - 若 results/ 为空则失败退出，避免空产物覆盖线上已发布的 Pages。
@@ -108,7 +108,7 @@ def signed_pct(x, digits: int = 1) -> str:
     return f'<span class="{cls}">{v * 100:+.{digits}f}%</span>'
 
 
-def prediction_rows(rows: list[dict]) -> str:
+def prediction_rows(rows: list[dict], empty_msg: str = "暂无预测结果") -> str:
     out = []
     for i, r in enumerate(rows, 1):
         code = str(r.get("order_book_id", "")).zfill(6)
@@ -132,7 +132,7 @@ def prediction_rows(rows: list[dict]) -> str:
             num(r.get("mcap_yi"), 0),
         ]
         out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
-    return "\n".join(out) or '<tr><td colspan="14" class="muted">暂无预测结果</td></tr>'
+    return "\n".join(out) or f'<tr><td colspan="14" class="muted">{esc(empty_msg)}</td></tr>'
 
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
@@ -202,6 +202,7 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
 <p class="note">本期板块分布：<b>__BOARD_NOTE__</b></p>
 <h2>主策略绩效（样本内 2013–2023 / 样本外 2024–至今）</h2>
 <div class="table-wrap">__PERF_TABLE__</div>
+__GROWTH_SECTION__
 <h2>数据与报告文件</h2>
 <ul>__FILE_LIST__</ul>
 <div class="disclaimer"><b>免责声明</b>：以上股票清单为量化模型基于公开历史数据的输出，仅作研究记录，<b>不构成任何投资建议或买卖依据</b>。
@@ -213,7 +214,86 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
 """
 
 
-def render_index(files: list[str], latest_date: str, summary: dict, pred: dict) -> str:
+def render_growth_section(gpred: dict, gsummary: dict, files: list[str]) -> str:
+    """成长板块策略（创业板 + 中小板 · Top5）预测与绩效区块。"""
+    if not gpred and not gsummary:
+        return ""
+    gpred = gpred or {}
+    gsummary = gsummary or {}
+    rows = gpred.get("latest") or []
+    metrics = gpred.get("metrics") or {}
+    perf = gsummary.get("performance") or {}
+    seg = gsummary.get("segments") or {}
+    timing_ok = bool(gpred.get("timing_ok"))
+    timing_note = gpred.get("timing_note") or (
+        "板块择时通过" if timing_ok else "板块择时未通过，本期不新开仓"
+    )
+    cards = "".join([
+        card("成长策略条件候选", str(len(rows)), "创业板 + 中小板 · Top5 · 10日调仓"),
+        card("板块择时（MA20）", "通过" if timing_ok else "未通过",
+             "等权指数在 MA20 上方" if timing_ok else "等权指数跌破 MA20 · 空仓观察"),
+        card("全样本年化", pct(metrics.get("annual_return")),
+             f"夏普 {num(metrics.get('sharpe'), 2)} · 回撤 {pct(metrics.get('max_drawdown'))}"),
+        card("样本外年化", pct(metrics.get("oos_annual_return")),
+             f"夏普 {num(metrics.get('oos_sharpe'), 2)} · 回撤 {pct(metrics.get('oos_max_drawdown'))}"),
+        card("相对基准年化超额", pct(metrics.get("excess_oos_annual") or metrics.get("excess_annual")),
+             "样本外 vs 成长板块等权基准"),
+    ])
+
+    grow_rows = []
+    for label in ["成长板块等权基准", "成长策略-无择时对照", "成长策略-创业板中小板低波突破(最终)"]:
+        p = perf.get(label)
+        if not isinstance(p, dict):
+            continue
+        a = seg.get(f"{label}|IS_2013_2023", {})
+        b = seg.get(f"{label}|OOS_2024_2026", {})
+        cls = " class='hl'" if label.endswith("(最终)") else ""
+        grow_rows.append(
+            f"<tr{cls}><td>{esc(label)}</td><td>{pct(p.get('annual_return'))}</td>"
+            f"<td>{num(p.get('sharpe'), 2)}</td><td>{pct(p.get('max_drawdown'))}</td>"
+            f"<td>{pct(a.get('annual_return'))}</td><td>{pct(b.get('annual_return'))}</td>"
+            f"<td>{num(b.get('sharpe'), 2)}</td></tr>"
+        )
+    grow_perf = (
+        "<div class='table-wrap'><table><thead><tr><th>策略层</th><th>全样本年化</th><th>夏普</th>"
+        "<th>最大回撤</th><th>样本内年化</th><th>样本外年化</th><th>样本外夏普</th></tr></thead>"
+        f"<tbody>{''.join(grow_rows) or '<tr><td colspan=7>暂无绩效数据</td></tr>'}</tbody></table></div>"
+    )
+
+    mix: dict[str, int] = {}
+    for r in rows:
+        b = str(r.get("board") or "—")
+        mix[b] = mix.get(b, 0) + 1
+    board_note = " / ".join(f"{esc(k)} {v} 只" for k, v in mix.items()) or "—"
+    banner_bg = "#eef8f2" if timing_ok else "#fff6e8"
+    banner_bd = "#bde3cd" if timing_ok else "#f0d7ac"
+    banner_fg = "#1a6b47" if timing_ok else "#8a5a14"
+    empty_msg = "本期条件候选为空"
+    report_link = (
+        '<p class="note"><a href="results/growth_board/report.html">查看成长策略完整验证研报 →</a></p>'
+        if "results/growth_board/report.html" in files else ""
+    )
+    return (
+        '<h2>成长板块策略 · 每日预测结果（创业板 + 中小板 · Top5）</h2>'
+        '<p class="note">独立策略：成长池为创业板（300/301/302）+ 中小板（002/003），沿用同一套 8 因子打分，'
+        '综合分 Top5 等权、10 日调仓；并以成长板块等权指数 MA20 做板块择时（跌破则空仓）。</p>'
+        f'<div class="cards">{cards}</div>'
+        f'<p class="note" style="margin-top:12px;padding:10px 12px;border-radius:8px;'
+        f'background:{banner_bg};border:1px solid {banner_bd};color:{banner_fg}"><b>择时状态：</b>{esc(timing_note)}</p>'
+        '<div class="table-wrap" style="margin-top:12px"><table><thead><tr>'
+        '<th>#</th><th>代码</th><th>名称</th><th>板块</th><th>综合分</th><th>共振</th>'
+        '<th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th>'
+        '<th>负偏度</th><th>波动收缩</th><th>成交额(亿)</th><th>市值(亿)</th>'
+        f'</tr></thead><tbody>{prediction_rows(rows, empty_msg)}</tbody></table></div>'
+        f'<p class="note">本期候选板块分布：<b>{board_note}</b>'
+        + ("（择时未通过时，上表为条件候选观察名单，不是本期持仓）" if not timing_ok else "")
+        + '</p>'
+        + grow_perf + report_link
+    )
+
+
+def render_index(files: list[str], latest_date: str, summary: dict, pred: dict,
+                 growth_pred: dict | None = None, growth_summary: dict | None = None) -> str:
     rows = pred.get("main") or []
     metrics = pred.get("metrics") or {}
     resonance_n = sum(1 for r in rows if "共振" in str(r.get("resonance", "")))
@@ -265,19 +345,22 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict) 
     board_note = " / ".join(f"{esc(k)} {v} 只" for k, v in mix.items()) or "—"
     now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M CST")
     date_label = latest_date or pred.get("date", "")
+    entry_links = []
+    if "results/trend_breakout_v2/report.html" in files:
+        entry_links.append('<a class="btn primary" href="results/trend_breakout_v2/report.html">查看主策略完整回测研报</a>')
+    if "results/growth_board/report.html" in files:
+        entry_links.append('<a class="btn ghost" href="results/growth_board/report.html">查看成长板块策略研报</a>')
     replacements = {
         "__TITLE__": f"A股量化选股 · 每日预测结果（{date_label or '—'}）",
         "__H1__": "A股量化选股 · 每日预测结果",
         "__DATE__": esc(date_label or "—"),
         "__NOW__": esc(now),
-        "__ENTRY__": (
-            '<a class="btn primary" href="results/trend_breakout_v2/report.html">查看完整回测研报</a>'
-            if "results/trend_breakout_v2/report.html" in files else ""
-        ),
+        "__ENTRY__": " ".join(entry_links),
         "__CARDS__": cards,
         "__PREDICTION_ROWS__": prediction_rows(rows),
         "__BOARD_NOTE__": board_note,
         "__PERF_TABLE__": perf_table,
+        "__GROWTH_SECTION__": render_growth_section(growth_pred or {}, growth_summary or {}, files),
         "__FILE_LIST__": file_list,
     }
     out = PAGE_TEMPLATE
@@ -311,15 +394,27 @@ def main() -> int:
             "date": "",
             "main": load_csv_records(results / "trend_breakout_v2" / "latest_main.csv"),
         }
+    growth_pred = load_json(results / "growth_predictions.json")
+    growth_summary = load_json(results / "growth_board" / "summary.json")
+    if not growth_pred and growth_summary:
+        growth_pred = {
+            "date": growth_summary.get("latest_date", ""),
+            "latest": load_csv_records(results / "growth_board" / "latest_growth.csv"),
+            "timing_ok": (growth_summary.get("timing") or {}).get("last_ok", False),
+            "metrics": {},
+        }
     latest_date = pred.get("date") or summary.get("latest_date") or (
         summary.get("data_range") or ["", ""]
     )[-1] or ""
 
-    (out / "index.html").write_text(render_index(files, latest_date, summary, pred), encoding="utf-8")
+    (out / "index.html").write_text(
+        render_index(files, latest_date, summary, pred, growth_pred, growth_summary), encoding="utf-8"
+    )
     # 禁止 Jekyll 处理，确保 results/ 下划线目录与原始文件原样发布
     (out / ".nojekyll").write_text("", encoding="utf-8")
     print(f"PAGES_BUILD_OK files={len(files) + 2} bytes={total} latest_date={latest_date or 'unknown'} "
-          f"predictions={len(pred.get('main') or [])} out={out}")
+          f"predictions={len(pred.get('main') or [])} growth_predictions={len(growth_pred.get('latest') or [])} "
+          f"out={out}")
     return 0
 
 

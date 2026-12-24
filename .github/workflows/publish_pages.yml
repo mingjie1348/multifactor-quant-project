@@ -37,6 +37,7 @@ jobs:
         run: |
           test -s site/index.html
           test -s site/results/trend_breakout_v2/report.html
+          test -s site/results/growth_board/report.html
           test -f site/.nojekyll
           echo "SITE_SIZE=$(du -sh site | cut -f1)"
       - uses: actions/upload-pages-artifact@v3
