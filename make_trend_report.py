@@ -27,15 +27,122 @@ NAV_LABELS = {
     'main': '主策略(最终)',
 }
 NAV_COLORS = {
-    'bench': '#8a94a6',
-    'factor_only': '#c47b13',
-    'trend_base': '#2c5cc5',
-    'near_high': '#7b4fc4',
-    'main_no_timing': '#1a9c62',
-    'main': '#d9382e',
+    'bench': '#9A927E',
+    'factor_only': '#B08A3E',
+    'trend_base': '#6F7F6A',
+    'near_high': '#8A7F6B',
+    'main_no_timing': '#1F6B52',
+    'main': '#B53227',
 }
 MAIN_LABEL = '主策略-低波缩量突破(最终)'
 NO_TIMING_LABEL = '主策略-无择时对照'
+
+REPORT_CSS = r"""
+:root{
+  --paper:#F3EFE3;--paper-2:#FAF7ED;--ink:#191813;--ink-2:#4B473D;--ink-3:#6B6555;
+  --rule:#D4CCB8;--rule-soft:#E4DDCB;--vermilion:#B53227;--vermilion-wash:#F2DCD5;
+  --pine:#1F6B52;--pine-wash:#DCE9E1;--ochre:#8A641C;--ochre-wash:#EFE4C9;
+  --serif:"Source Han Serif SC","Songti SC","STZhongsong","SimSun",Georgia,serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --num:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;
+  --gutter:clamp(12px,2.4vw,24px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:76px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.7;overflow-wrap:break-word;font-feature-settings:"tnum" 1}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,30px) var(--gutter) 60px}
+header{background:transparent;color:var(--ink);border:0;border-top:3px double var(--ink);border-bottom:1.5px solid var(--ink);border-radius:0;padding:clamp(18px,2.4vw,26px) 0 clamp(12px,1.6vw,16px);margin-bottom:22px}
+.hd-kicker{font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:8px;text-transform:uppercase}
+header h1{margin:0 0 8px;font-family:var(--serif);font-size:clamp(21px,2.2vw,28px);font-weight:700;letter-spacing:.04em;line-height:1.28}
+header .meta{font-size:12px;color:var(--ink-3);line-height:1.75}
+.tldr{background:var(--paper-2);border:0;border-left:3px solid var(--vermilion);border-radius:0;padding:clamp(14px,2vw,20px) clamp(14px,2.2vw,24px);margin-bottom:22px}
+.tldr h2{margin:0 0 10px;font-family:var(--serif);font-size:clamp(17px,1.8vw,20px);letter-spacing:.03em;line-height:1.35}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:14px 0 4px}
+.kpi{background:transparent;border:0;border-radius:0;padding:10px 12px 10px 0;min-width:0}
+.kpi + .kpi{border-left:1px solid var(--rule-soft);padding-left:14px}
+.kpi .v{font-family:var(--num);font-size:clamp(20px,2vw,26px);font-weight:500;color:var(--vermilion);line-height:1.15;letter-spacing:.01em}
+.kpi .l{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+section{background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;padding:clamp(20px,2.4vw,28px) 0;margin:0;scroll-margin-top:66px}
+section:first-of-type{border-top:0;padding-top:6px}
+h2.sec{margin:0 0 14px;font-family:var(--serif);font-size:clamp(18px,2.1vw,23px);font-weight:700;letter-spacing:.04em;border:0;border-bottom:1.5px solid var(--ink);padding:0 0 8px;line-height:1.3}
+h3{font-family:var(--serif);font-size:15.5px;font-weight:700;margin:20px 0 8px;color:var(--ink);letter-spacing:.03em}
+p{margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+th,td{padding:8px 9px;border-bottom:1px solid var(--rule-soft);text-align:center;vertical-align:middle}
+th{background:transparent;color:var(--ink-3);font-weight:500;font-size:11px;letter-spacing:.04em;white-space:nowrap;border-bottom:1px solid var(--ink)}
+td:first-child,th:first-child{text-align:left}
+td.mono{font-family:var(--num);font-size:11.5px;text-align:left;color:var(--ink-2)}
+tr.hl{background:var(--vermilion-wash);font-weight:600;color:var(--ink)}
+tr.hl td{border-bottom-color:var(--rule)}
+table.pick td{white-space:nowrap}
+.pos{color:var(--vermilion);font-weight:600}
+.neg{color:var(--pine);font-weight:600}
+.badge{display:inline-block;padding:1px 6px;border:1px solid transparent;border-radius:2px;font-size:11px;white-space:nowrap}
+.badge-red{background:var(--vermilion-wash);color:var(--vermilion);border-color:#e3b9b1}
+.badge-amber{background:var(--ochre-wash);color:var(--ochre);border-color:#e0cfa6}
+.formula{background:var(--paper-2);border:1px dashed var(--rule);border-radius:0;padding:12px 16px;font-family:var(--num);font-size:12.5px;white-space:pre-wrap;overflow-x:auto;line-height:1.75;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.small{font-size:12px;color:var(--ink-3);line-height:1.75}
+.src{font-size:11.5px;color:var(--ink-3);border-top:1px solid var(--rule-soft);padding-top:8px;margin-top:10px;line-height:1.7}
+.warn,.warnbox{background:var(--paper-2);border:1px solid var(--rule);border-left:3px solid var(--ochre);border-radius:0;padding:12px 16px}
+.warn ul,.warnbox ul{margin:0;padding-left:20px}
+.warn li,.warnbox li{margin:6px 0}
+.banner,.bann{border-radius:0;padding:12px 16px;margin:0 0 18px;font-size:13px;border:1px solid;border-left-width:3px;line-height:1.65}
+.banner.ok,.bann.ok{background:var(--pine-wash);border-color:#b9d6c9;color:var(--pine)}
+.banner.bad,.bann.warn,.bann.bad{background:var(--vermilion-wash);border-color:#e0b9b2;color:var(--vermilion)}
+.disclaimer{background:var(--paper-2);border:1px solid var(--rule);border-radius:0;padding:14px 18px;font-size:12px;color:var(--ink-3);margin-top:18px;line-height:1.75}
+.topbar{position:sticky;top:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--rule)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:6px var(--gutter);min-height:54px;display:flex;align-items:center;gap:8px}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-weight:700;color:var(--ink);font-size:14px;letter-spacing:.03em;padding:4px 8px 4px 0;border-radius:0;margin-right:4px;white-space:nowrap;flex:0 0 auto;text-decoration:none}
+.topbar .brand::before{content:"衡";display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--vermilion);color:var(--vermilion);font-size:14px;line-height:1;border-radius:2px}
+.topbar .brand:hover{color:var(--vermilion)}
+.navlinks{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}
+.navlinks::-webkit-scrollbar{display:none}
+.topbar a.nv{font-size:12.5px;color:var(--ink-3);padding:5px 9px;border-radius:0;font-weight:500;white-space:nowrap;flex:0 0 auto;border-bottom:1px solid transparent}
+.topbar a.nv:hover{color:var(--ink);border-bottom-color:var(--vermilion);text-decoration:none}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.chart-full{display:block;min-width:0}
+.chart-compact{display:none;min-width:0}
+.chart-full svg,.chart-compact svg{display:block;max-width:100%;margin:6px 0}
+@media(max-width:820px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi + .kpi{border-left:0;padding-left:0}
+  .kpi:nth-child(even){border-left:1px solid var(--rule-soft);padding-left:14px}
+  .kpi:nth-child(n+3){border-top:1px solid var(--rule)}
+  th,td{padding:7px 8px;font-size:12px}
+  table{font-size:12px}
+  header h1{font-size:21px}
+  .tldr{padding:14px 16px}
+}
+@media(max-width:720px){
+  .chart-full{display:none}
+  .chart-compact{display:block}
+}
+@media(max-width:620px){
+  .pickwrap{overflow:visible}
+  table.pick{display:block;width:100%}
+  table.pick tbody{display:block;width:100%}
+  table.pick tr:first-child{display:none}
+  table.pick tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--rule);border-radius:0;padding:10px 12px;margin-bottom:10px;background:var(--paper-2)}
+  table.pick td{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}
+  table.pick td::before{content:attr(data-label);color:var(--ink-3);font-size:11px;font-weight:500;text-align:left;flex:0 0 auto}
+  table.pick td:nth-child(1){display:none}
+  table.pick td:last-child{grid-column:1/-1}
+  table.pick tr.hl td{background:transparent}
+  .wrap{padding-top:12px}
+  .formula{font-size:11.5px;padding:10px 12px}
+  .topbar .brand{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media print{
+  .topbar{display:none}
+  body{background:#FAF7ED}
+  section,.tldr,header{break-inside:avoid}
+  .chart-compact{display:none}
+  .chart-full{display:block}
+}
+"""
 
 
 def pct(x, digits=2):
@@ -98,15 +205,15 @@ def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bo
     def X(i): return pad_l + iw * i / max(len(dates) - 1, 1)
     def Y(v): return pad_t + ih * (1 - (v - lo) / (hi - lo))
 
-    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="净值曲线" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#fff">']
+    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="净值曲线" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#FAF7ED">']
     for k in range(5):
         val = lo + (hi - lo) * k / 4
         y = Y(val)
-        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#e8ecf2" stroke-width="1"/>')
-        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="{fs}" fill="#7c8799">{val:.2f}</text>')
+        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#E4DDCB" stroke-width="1"/>')
+        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="{fs}" fill="#6B6555">{val:.2f}</text>')
     step = max(len(dates) // (4 if compact else 7), 1)
     for i in range(0, len(dates), step):
-        parts.append(f'<text x="{X(i):.1f}" y="{height-10}" text-anchor="middle" font-size="{fs_x}" fill="#7c8799">{dates[i][:7]}</text>')
+        parts.append(f'<text x="{X(i):.1f}" y="{height-10}" text-anchor="middle" font-size="{fs_x}" fill="#6B6555">{dates[i][:7]}</text>')
     colors = colors or NAV_COLORS
     for name, arr in series.items():
         pts = ' '.join(f'{X(i):.1f},{Y(v):.1f}' for i, v in enumerate(arr))
@@ -114,7 +221,7 @@ def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bo
         parts.append(f'<polyline fill="none" stroke="{colors[name]}" stroke-width="{sw}" stroke-linejoin="round" points="{pts}"/>')
     for name, label, x, y in legend:
         parts.append(f'<rect x="{x:.1f}" y="{y}" width="11" height="4" fill="{colors[name]}"/>')
-        parts.append(f'<text x="{x+15:.1f}" y="{y+5}" font-size="{fs}" fill="#40506b">{label}</text>')
+        parts.append(f'<text x="{x+15:.1f}" y="{y+5}" font-size="{fs}" fill="#4B473D">{label}</text>')
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -135,13 +242,13 @@ def svg_bars(cats, series_list, width=540, height=320, unit='%', compact=False):
     def Y(v): return pad_t + ih * (1 - (v - lo) / (hi - lo))
 
     y0 = Y(0)
-    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="柱状图" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#fff">']
+    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="柱状图" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#FAF7ED">']
     for k in range(5):
         val = lo + (hi - lo) * k / 4
         y = Y(val)
-        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#e8ecf2"/>')
-        parts.append(f'<text x="{pad_l-5}" y="{y+4:.1f}" text-anchor="end" font-size="{fs_t}" fill="#7c8799">{val:.0f}{unit}</text>')
-    parts.append(f'<line x1="{pad_l}" y1="{y0:.1f}" x2="{width-pad_r}" y2="{y0:.1f}" stroke="#9aa4b5" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#E4DDCB"/>')
+        parts.append(f'<text x="{pad_l-5}" y="{y+4:.1f}" text-anchor="end" font-size="{fs_t}" fill="#6B6555">{val:.0f}{unit}</text>')
+    parts.append(f'<line x1="{pad_l}" y1="{y0:.1f}" x2="{width-pad_r}" y2="{y0:.1f}" stroke="#B8AF99" stroke-width="1.2"/>')
     n = len(cats)
     gw = iw / max(n, 1)
     ns = len(series_list)
@@ -161,7 +268,7 @@ def svg_bars(cats, series_list, width=540, height=320, unit='%', compact=False):
     lx = pad_l
     for label, color, _ in series_list:
         parts.append(f'<rect x="{lx}" y="6" width="11" height="8" fill="{color}"/>')
-        parts.append(f'<text x="{lx+15}" y="14" font-size="{fs_l}" fill="#40506b">{label}</text>')
+        parts.append(f'<text x="{lx+15}" y="14" font-size="{fs_l}" fill="#4B473D">{label}</text>')
         lx += 18 + sum(fs_l if ord(ch) > 127 else fs_l * 0.62 for ch in label) + 16
     parts.append('</svg>')
     return ''.join(parts)
@@ -312,8 +419,8 @@ def build():
     ic_is_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_IS']]
     ic_oos_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_OOS']]
 
-    ic_series = [('样本内 IC', '#2c5cc5', ic_is_v), ('样本外 IC', '#d9382e', ic_oos_v)]
-    year_series = [('全A等权', '#8a94a6', yr_bench), ('主策略', '#d9382e', yr_main)]
+    ic_series = [('样本内 IC', '#4B473D', ic_is_v), ('样本外 IC', '#B53227', ic_oos_v)]
+    year_series = [('全A等权', '#9A927E', yr_bench), ('主策略', '#B53227', yr_main)]
     nav_svg = chart_duo(
         svg_line(nav_dates, nav_series),
         svg_line(nav_dates, nav_series, width=420, height=290, compact=True),
@@ -332,91 +439,7 @@ def build():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A股低波缩量突破主策略 V3.2 · 验证回测</title>
 <style>
-:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;--gutter:clamp(12px,2.4vw,20px)}}
-*{{box-sizing:border-box}}
-html{{scroll-padding-top:80px;-webkit-text-size-adjust:100%;text-size-adjust:100%}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;overflow-wrap:break-word}}
-.wrap{{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,28px) var(--gutter) 60px}}
-header{{background:linear-gradient(120deg,#1c355e,#2c5cc5);color:#fff;border-radius:14px;padding:clamp(18px,2.8vw,28px) clamp(16px,2.8vw,32px);margin-bottom:22px}}
-header h1{{margin:0 0 6px;font-size:clamp(20px,2.6vw,26px);letter-spacing:.5px;line-height:1.3}}
-header .meta{{opacity:.86;font-size:12px}}
-.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:clamp(14px,2vw,18px) clamp(14px,2.2vw,22px);margin-bottom:22px}}
-.tldr h2{{margin:0 0 10px;font-size:clamp(15px,1.6vw,17px)}}
-.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.2vw,12px);margin:14px 0 4px}}
-.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:clamp(10px,1.4vw,12px) clamp(10px,1.5vw,14px);min-width:0}}
-.kpi .v{{font-size:clamp(18px,1.8vw,22px);font-weight:700;color:var(--red)}}
-.kpi .l{{font-size:12px;color:var(--sub)}}
-section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2.2vw,20px) clamp(12px,2.2vw,24px);margin-bottom:18px;scroll-margin-top:68px}}
-h2.sec{{margin:0 0 12px;font-size:clamp(16px,1.8vw,18px);border-left:4px solid var(--blue);padding-left:10px;line-height:1.35}}
-h3{{font-size:15px;margin:18px 0 8px;color:#30425d}}
-p{{margin:8px 0}}
-table{{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}}
-th,td{{padding:8px 9px;border-bottom:1px solid var(--line);text-align:center}}
-th{{background:#f2f5fa;color:#40506b;font-weight:600;white-space:nowrap}}
-td:first-child,th:first-child{{text-align:left}}
-td.mono{{font-family:Consolas,monospace;font-size:12px;text-align:left}}
-tr.hl{{background:#fff6f4;font-weight:600}}
-.pos{{color:var(--red);font-weight:600}}
-.neg{{color:var(--green);font-weight:600}}
-.badge{{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;white-space:nowrap}}
-.badge-red{{background:#fdecea;color:#c23127}}
-.badge-amber{{background:#fdf3e3;color:#a66a08}}
-.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap;overflow-x:auto}}
-.grid2{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}}
-.small{{font-size:12px;color:var(--sub)}}
-.src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
-.warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
-.banner{{border-radius:10px;padding:12px 18px;margin:0 0 18px;font-size:13.5px;border:1px solid}}
-.banner.ok{{background:#eef8f2;border-color:#bde3cd;color:#1a6b47}}
-.banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
-.disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
-.topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
-.topbar-in{{max-width:1180px;margin:0 auto;padding:4px var(--gutter);min-height:54px;display:flex;align-items:center;gap:4px}}
-.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:6px;white-space:nowrap;flex:0 0 auto}}
-.topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
-.navlinks{{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}}
-.navlinks::-webkit-scrollbar{{display:none}}
-.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap;flex:0 0 auto}}
-.topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
-.tscroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
-.chart-full{{display:block;min-width:0}}
-.chart-compact{{display:none;min-width:0}}
-.chart-full svg,.chart-compact svg{{display:block;max-width:100%}}
-@media(max-width:820px){{
-  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  th,td{{padding:7px 8px;font-size:12px}}
-  table{{font-size:12px}}
-  section{{padding:14px 12px;border-radius:10px}}
-  header{{border-radius:12px}}
-  .tldr{{padding:14px}}
-}}
-@media(max-width:720px){{
-  .chart-full{{display:none}}
-  .chart-compact{{display:block}}
-}}
-@media(max-width:620px){{
-  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  .pickwrap{{overflow:visible}}
-  table.pick{{display:block;width:100%}}
-  table.pick tr:first-child{{display:none}}
-  table.pick tr{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}}
-  table.pick td{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}}
-  table.pick td::before{{content:attr(data-label);color:var(--sub);font-size:11px;font-weight:600;text-align:left;flex:0 0 auto}}
-  table.pick td:nth-child(1){{display:none}}
-  table.pick td:last-child{{grid-column:1/-1}}
-  table.pick tr.hl td{{background:transparent}}
-  .wrap{{padding-top:14px}}
-  header h1{{font-size:19px}}
-  .formula{{font-size:11.5px;padding:10px 12px}}
-}}
-@media(prefers-reduced-motion:reduce){{*{{transition:none!important;animation:none!important}}}}
-@media print{{
-  .topbar{{display:none}}
-  body{{background:#fff}}
-  section,.tldr,header{{break-inside:avoid}}
-  .chart-compact{{display:none}}
-  .chart-full{{display:block}}
-}}
+{REPORT_CSS}
 </style></head><body>
 <div class="topbar"><div class="topbar-in">
 <a class="brand" href="../../index.html">← 返回预测总览</a>
@@ -426,6 +449,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <div class="wrap">
 
 <header>
+<div class="hd-kicker">量衡 QUANT LEDGER · 主策略研报</div>
 <h1>A股低波缩量突破主策略 V3.2 · 验证回测</h1>
 <div class="meta">数据截止 {s['latest_date']} 收盘 ｜ 回测区间 2013-01-01 ~ {s['latest_date']} ｜ 沪深全 A（非 ST/退市）｜ 来源：本地 DuckDB（AKShare 免费源 + 东方财富财报公告日）</div>
 </header>

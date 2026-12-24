@@ -12,7 +12,7 @@ import shutil
 import numpy as np
 import pandas as pd
 
-from make_trend_report import svg_line, svg_bars, pct, num, clean_records
+from make_trend_report import svg_line, svg_bars, pct, num, clean_records, REPORT_CSS
 from src.config import RESULTS_DIR
 from src.storage import DataStore
 
@@ -31,12 +31,12 @@ NAV_LABELS = {
     'main': '成长策略(最终)',
 }
 NAV_COLORS = {
-    'bench': '#8a94a6',
-    'factor_only': '#c47b13',
-    'trend_base': '#2c5cc5',
-    'near_high': '#7b4fc4',
-    'main_no_timing': '#1a9c62',
-    'main': '#d9382e',
+    'bench': '#9A927E',
+    'factor_only': '#B08A3E',
+    'trend_base': '#6F7F6A',
+    'near_high': '#8A7F6B',
+    'main_no_timing': '#1F6B52',
+    'main': '#B53227',
 }
 
 
@@ -146,11 +146,11 @@ def build():
     years = sorted({int(y) for y in final['yearly'].keys()})
     yr_bench = [round(perf[BENCH_LABEL]['yearly'].get(str(y), 0) * 100, 1) for y in years]
     yr_final = [round(final['yearly'].get(str(y), 0) * 100, 1) for y in years]
-    year_series = [('成长板块等权', '#8a94a6', yr_bench), ('成长策略', '#d9382e', yr_final)]
+    year_series = [('成长板块等权', '#9A927E', yr_bench), ('成长策略', '#B53227', yr_final)]
     ic_names = ic_m['factor'].tolist()
     ic_is_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_IS']]
     ic_oos_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_OOS']]
-    ic_series = [('样本内 IC', '#2c5cc5', ic_is_v), ('样本外 IC', '#d9382e', ic_oos_v)]
+    ic_series = [('样本内 IC', '#4B473D', ic_is_v), ('样本外 IC', '#B53227', ic_oos_v)]
     nav_svg = chart_duo(
         svg_line(nav_dates, nav_series, colors=NAV_COLORS, labels=NAV_LABELS, bold='main'),
         svg_line(nav_dates, nav_series, colors=NAV_COLORS, labels=NAV_LABELS, bold='main',
@@ -170,91 +170,7 @@ def build():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>成长板块策略 V1.1（创业板 + 中小板 · Top5 · Walk-Forward 权重）· 验证回测</title>
 <style>
-:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;--gutter:clamp(12px,2.4vw,20px)}}
-*{{box-sizing:border-box}}
-html{{scroll-padding-top:80px;-webkit-text-size-adjust:100%;text-size-adjust:100%}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;overflow-wrap:break-word}}
-.wrap{{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,28px) var(--gutter) 60px}}
-header{{background:linear-gradient(120deg,#5a2a7a,#c2405a);color:#fff;border-radius:14px;padding:clamp(18px,2.8vw,28px) clamp(16px,2.8vw,32px);margin-bottom:22px}}
-header h1{{margin:0 0 6px;font-size:clamp(20px,2.6vw,26px);letter-spacing:.5px;line-height:1.3}}
-header .meta{{opacity:.86;font-size:12px}}
-.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:clamp(14px,2vw,18px) clamp(14px,2.2vw,22px);margin-bottom:22px}}
-.tldr h2{{margin:0 0 10px;font-size:clamp(15px,1.6vw,17px)}}
-.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.2vw,12px);margin:14px 0 4px}}
-.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:clamp(10px,1.4vw,12px) clamp(10px,1.5vw,14px);min-width:0}}
-.kpi .v{{font-size:clamp(18px,1.8vw,22px);font-weight:700;color:var(--red)}}
-.kpi .l{{font-size:12px;color:var(--sub)}}
-section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2.2vw,20px) clamp(12px,2.2vw,24px);margin-bottom:18px;scroll-margin-top:68px}}
-h2.sec{{margin:0 0 12px;font-size:clamp(16px,1.8vw,18px);border-left:4px solid var(--blue);padding-left:10px;line-height:1.35}}
-h3{{font-size:15px;margin:18px 0 8px;color:#30425d}}
-p{{margin:8px 0}}
-table{{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}}
-th,td{{padding:8px 9px;border-bottom:1px solid var(--line);text-align:center}}
-th{{background:#f2f5fa;color:#40506b;font-weight:600;white-space:nowrap}}
-td:first-child,th:first-child{{text-align:left}}
-td.mono{{font-family:Consolas,monospace;font-size:12px;text-align:left}}
-tr.hl{{background:#fff6f4;font-weight:600}}
-.pos{{color:var(--red);font-weight:600}}
-.neg{{color:var(--green);font-weight:600}}
-.badge{{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;white-space:nowrap}}
-.badge-red{{background:#fdecea;color:#c23127}}
-.badge-amber{{background:#fdf3e3;color:#a66a08}}
-.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap;overflow-x:auto}}
-.grid2{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}}
-.small{{font-size:12px;color:var(--sub)}}
-.src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
-.warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
-.banner{{border-radius:10px;padding:12px 18px;margin:0 0 18px;font-size:13.5px;border:1px solid}}
-.banner.ok{{background:#eef8f2;border-color:#bde3cd;color:#1a6b47}}
-.banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
-.disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
-.topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
-.topbar-in{{max-width:1180px;margin:0 auto;padding:4px var(--gutter);min-height:54px;display:flex;align-items:center;gap:4px}}
-.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:6px;white-space:nowrap;flex:0 0 auto}}
-.topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
-.navlinks{{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}}
-.navlinks::-webkit-scrollbar{{display:none}}
-.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap;flex:0 0 auto}}
-.topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
-.tscroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
-.chart-full{{display:block;min-width:0}}
-.chart-compact{{display:none;min-width:0}}
-.chart-full svg,.chart-compact svg{{display:block;max-width:100%}}
-@media(max-width:820px){{
-  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  th,td{{padding:7px 8px;font-size:12px}}
-  table{{font-size:12px}}
-  section{{padding:14px 12px;border-radius:10px}}
-  header{{border-radius:12px}}
-  .tldr{{padding:14px}}
-}}
-@media(max-width:720px){{
-  .chart-full{{display:none}}
-  .chart-compact{{display:block}}
-}}
-@media(max-width:620px){{
-  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  .pickwrap{{overflow:visible}}
-  table.pick{{display:block;width:100%}}
-  table.pick tr:first-child{{display:none}}
-  table.pick tr{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}}
-  table.pick td{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}}
-  table.pick td::before{{content:attr(data-label);color:var(--sub);font-size:11px;font-weight:600;text-align:left;flex:0 0 auto}}
-  table.pick td:nth-child(1){{display:none}}
-  table.pick td:last-child{{grid-column:1/-1}}
-  table.pick tr.hl td{{background:transparent}}
-  .wrap{{padding-top:14px}}
-  header h1{{font-size:19px}}
-  .formula{{font-size:11.5px;padding:10px 12px}}
-}}
-@media(prefers-reduced-motion:reduce){{*{{transition:none!important;animation:none!important}}}}
-@media print{{
-  .topbar{{display:none}}
-  body{{background:#fff}}
-  section,.tldr,header{{break-inside:avoid}}
-  .chart-compact{{display:none}}
-  .chart-full{{display:block}}
-}}
+{REPORT_CSS}
 </style></head><body>
 <div class="topbar"><div class="topbar-in">
 <a class="brand" href="../../index.html">← 返回预测总览</a>
@@ -264,6 +180,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <div class="wrap">
 
 <header>
+<div class="hd-kicker">量衡 QUANT LEDGER · 成长策略研报</div>
 <h1>成长板块策略 V1.1 · 创业板 + 中小板（Top5 · Walk-Forward 权重）</h1>
 <div class="meta">数据截止 {s['latest_date']} 收盘 ｜ 回测区间 2013-01-01 ~ {s['latest_date']} ｜ 成长池 {s['universe']['codes']} 只（创业板 {s['universe']['boards']['创业板']} / 中小板 {s['universe']['boards']['中小板']}）｜ 来源：本地 DuckDB / AKShare</div>
 </header>
