@@ -40,6 +40,11 @@ NAV_COLORS = {
 }
 
 
+def chart_duo(full_svg, compact_svg):
+    """桌面版 / 窄屏精简版双 SVG，由 CSS 媒体查询自动切换。"""
+    return (f'<div class="chart-full">{full_svg}</div>'
+            f'<div class="chart-compact">{compact_svg}</div>')
+
 def build():
     s = json.load(open(os.path.join(OUT, 'summary.json'), encoding='utf-8'))
     nav = pd.read_csv(os.path.join(OUT, 'nav_curves.csv'), index_col=0, parse_dates=True)
@@ -116,12 +121,12 @@ def build():
         lvl = str(r.get('resonance', ''))
         badge = 'badge-red' if '🔥' in lvl else 'badge-amber'
         pick_rows += (
-            f"<tr><td>{i}</td><td class='mono'>{r['order_book_id']}</td><td>{r['name']}</td>"
-            f"<td>{r.get('board', '—')}</td><td><span class='badge {badge}'>{lvl}</span></td>"
-            f"<td>{r['score']:.3f}</td><td>{r['close']:.2f}</td>"
-            f"<td>{r['dist_to_60d_high']*100:.1f}%</td><td>{r['vol_ratio']:.2f}</td>"
-            f"<td>{r['ret_20']*100:.1f}%</td><td>{r['skew20']:.2f}</td>"
-            f"<td>{r['amount_yi']:.2f}</td><td>{r['mcap_yi']:.0f}</td></tr>")
+            f"<tr><td>{i}</td><td class='mono' data-label='代码'>{r['order_book_id']}</td><td data-label='名称'>{r['name']}</td>"
+            f"<td data-label='板块'>{r.get('board', '—')}</td><td data-label='共振级别'><span class='badge {badge}'>{lvl}</span></td>"
+            f"<td data-label='综合分'>{r['score']:.3f}</td><td data-label='收盘价'>{r['close']:.2f}</td>"
+            f"<td data-label='距60日高点'>{r['dist_to_60d_high']*100:.1f}%</td><td data-label='量比'>{r['vol_ratio']:.2f}</td>"
+            f"<td data-label='20日涨幅'>{r['ret_20']*100:.1f}%</td><td data-label='负偏度'>{r['skew20']:.2f}</td>"
+            f"<td data-label='成交额(亿)'>{r['amount_yi']:.2f}</td><td data-label='市值(亿)'>{r['mcap_yi']:.0f}</td></tr>")
     if not pick_rows:
         pick_rows = '<tr><td colspan="13">本期无候选</td></tr>'
 
@@ -138,39 +143,51 @@ def build():
     nav_dates = [d.strftime('%Y-%m-%d') for d in nav_sub.index]
     nav_series = {k: [round(float(v), 3) for v in nav_sub[k].to_numpy()]
                   for k in NAV_LABELS if k in nav_sub.columns}
-    nav_svg = svg_line(nav_dates, nav_series, colors=NAV_COLORS, labels=NAV_LABELS, bold='main')
     years = sorted({int(y) for y in final['yearly'].keys()})
     yr_bench = [round(perf[BENCH_LABEL]['yearly'].get(str(y), 0) * 100, 1) for y in years]
     yr_final = [round(final['yearly'].get(str(y), 0) * 100, 1) for y in years]
-    year_svg = svg_bars([str(y) for y in years], [('成长板块等权', '#8a94a6', yr_bench),
-                                                  ('成长策略', '#d9382e', yr_final)], width=540, height=330)
+    year_series = [('成长板块等权', '#8a94a6', yr_bench), ('成长策略', '#d9382e', yr_final)]
     ic_names = ic_m['factor'].tolist()
     ic_is_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_IS']]
     ic_oos_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_OOS']]
-    ic_svg = svg_bars(ic_names, [('样本内 IC', '#2c5cc5', ic_is_v),
-                                 ('样本外 IC', '#d9382e', ic_oos_v)], width=540, height=330)
+    ic_series = [('样本内 IC', '#2c5cc5', ic_is_v), ('样本外 IC', '#d9382e', ic_oos_v)]
+    nav_svg = chart_duo(
+        svg_line(nav_dates, nav_series, colors=NAV_COLORS, labels=NAV_LABELS, bold='main'),
+        svg_line(nav_dates, nav_series, colors=NAV_COLORS, labels=NAV_LABELS, bold='main',
+                 width=420, height=290, compact=True),
+    )
+    year_svg = chart_duo(
+        svg_bars([str(y) for y in years], year_series, width=540, height=330),
+        svg_bars([str(y) for y in years], year_series, width=420, height=300, compact=True),
+    )
+    ic_svg = chart_duo(
+        svg_bars(ic_names, ic_series, width=540, height=330),
+        svg_bars(ic_names, ic_series, width=420, height=300, compact=True),
+    )
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>成长板块策略 V1.1（创业板 + 中小板 · Top5 · Walk-Forward 权重）· 验证回测</title>
 <style>
-:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}}
+:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;--gutter:clamp(12px,2.4vw,20px)}}
 *{{box-sizing:border-box}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6}}
-.wrap{{max-width:1180px;margin:0 auto;padding:28px 20px 60px}}
-header{{background:linear-gradient(120deg,#5a2a7a,#c2405a);color:#fff;border-radius:14px;padding:28px 32px;margin-bottom:22px}}
-header h1{{margin:0 0 6px;font-size:26px}}
-header .meta{{opacity:.88;font-size:12px}}
-.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:18px 22px;margin-bottom:22px}}
-.tldr h2{{margin:0 0 10px;font-size:17px}}
-.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 4px}}
-.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:12px 14px}}
-.kpi .v{{font-size:22px;font-weight:700;color:var(--red)}}
+html{{scroll-padding-top:80px;-webkit-text-size-adjust:100%;text-size-adjust:100%}}
+body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;overflow-wrap:break-word}}
+.wrap{{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,28px) var(--gutter) 60px}}
+header{{background:linear-gradient(120deg,#5a2a7a,#c2405a);color:#fff;border-radius:14px;padding:clamp(18px,2.8vw,28px) clamp(16px,2.8vw,32px);margin-bottom:22px}}
+header h1{{margin:0 0 6px;font-size:clamp(20px,2.6vw,26px);letter-spacing:.5px;line-height:1.3}}
+header .meta{{opacity:.86;font-size:12px}}
+.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:clamp(14px,2vw,18px) clamp(14px,2.2vw,22px);margin-bottom:22px}}
+.tldr h2{{margin:0 0 10px;font-size:clamp(15px,1.6vw,17px)}}
+.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.2vw,12px);margin:14px 0 4px}}
+.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:clamp(10px,1.4vw,12px) clamp(10px,1.5vw,14px);min-width:0}}
+.kpi .v{{font-size:clamp(18px,1.8vw,22px);font-weight:700;color:var(--red)}}
 .kpi .l{{font-size:12px;color:var(--sub)}}
-section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}}
-h2.sec{{margin:0 0 12px;font-size:18px;border-left:4px solid var(--blue);padding-left:10px}}
+section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2.2vw,20px) clamp(12px,2.2vw,24px);margin-bottom:18px;scroll-margin-top:68px}}
+h2.sec{{margin:0 0 12px;font-size:clamp(16px,1.8vw,18px);border-left:4px solid var(--blue);padding-left:10px;line-height:1.35}}
 h3{{font-size:15px;margin:18px 0 8px;color:#30425d}}
+p{{margin:8px 0}}
 table{{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}}
 th,td{{padding:8px 9px;border-bottom:1px solid var(--line);text-align:center}}
 th{{background:#f2f5fa;color:#40506b;font-weight:600;white-space:nowrap}}
@@ -178,31 +195,71 @@ td:first-child,th:first-child{{text-align:left}}
 td.mono{{font-family:Consolas,monospace;font-size:12px;text-align:left}}
 tr.hl{{background:#fff6f4;font-weight:600}}
 .pos{{color:var(--red);font-weight:600}}
+.neg{{color:var(--green);font-weight:600}}
 .badge{{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;white-space:nowrap}}
 .badge-red{{background:#fdecea;color:#c23127}}
 .badge-amber{{background:#fdf3e3;color:#a66a08}}
-.bann{{border-radius:8px;padding:10px 14px;font-size:12.5px;margin:8px 0}}
-.bann.ok{{background:#eef8f2;border:1px solid #bde3cd;color:#1a6b47}}
-.bann.warn{{background:#fff6e8;border:1px solid #f0d7ac;color:#8a5a14}}
-.grid2{{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
+.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap;overflow-x:auto}}
+.grid2{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}}
 .small{{font-size:12px;color:var(--sub)}}
 .src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
-.warnbox{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
+.warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
+.banner{{border-radius:10px;padding:12px 18px;margin:0 0 18px;font-size:13.5px;border:1px solid}}
+.banner.ok{{background:#eef8f2;border-color:#bde3cd;color:#1a6b47}}
+.banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
 .disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
-.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap}}
 .topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
-.topbar-in{{max-width:1180px;margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;gap:4px}}
-.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:auto;white-space:nowrap}}
+.topbar-in{{max-width:1180px;margin:0 auto;padding:4px var(--gutter);min-height:54px;display:flex;align-items:center;gap:4px}}
+.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:6px;white-space:nowrap;flex:0 0 auto}}
 .topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
-.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap}}
+.navlinks{{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}}
+.navlinks::-webkit-scrollbar{{display:none}}
+.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap;flex:0 0 auto}}
 .topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
-section{{scroll-margin-top:68px;overflow-x:auto}}
-@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}.topbar a.nv{{display:none}}}}
+.tscroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
+.chart-full{{display:block;min-width:0}}
+.chart-compact{{display:none;min-width:0}}
+.chart-full svg,.chart-compact svg{{display:block;max-width:100%}}
+@media(max-width:820px){{
+  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  th,td{{padding:7px 8px;font-size:12px}}
+  table{{font-size:12px}}
+  section{{padding:14px 12px;border-radius:10px}}
+  header{{border-radius:12px}}
+  .tldr{{padding:14px}}
+}}
+@media(max-width:720px){{
+  .chart-full{{display:none}}
+  .chart-compact{{display:block}}
+}}
+@media(max-width:620px){{
+  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .pickwrap{{overflow:visible}}
+  table.pick{{display:block;width:100%}}
+  table.pick tr:first-child{{display:none}}
+  table.pick tr{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}}
+  table.pick td{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}}
+  table.pick td::before{{content:attr(data-label);color:var(--sub);font-size:11px;font-weight:600;text-align:left;flex:0 0 auto}}
+  table.pick td:nth-child(1){{display:none}}
+  table.pick td:last-child{{grid-column:1/-1}}
+  table.pick tr.hl td{{background:transparent}}
+  .wrap{{padding-top:14px}}
+  header h1{{font-size:19px}}
+  .formula{{font-size:11.5px;padding:10px 12px}}
+}}
+@media(prefers-reduced-motion:reduce){{*{{transition:none!important;animation:none!important}}}}
+@media print{{
+  .topbar{{display:none}}
+  body{{background:#fff}}
+  section,.tldr,header{{break-inside:avoid}}
+  .chart-compact{{display:none}}
+  .chart-full{{display:block}}
+}}
 </style></head><body>
 <div class="topbar"><div class="topbar-in">
 <a class="brand" href="../../index.html">← 返回预测总览</a>
-<a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
-<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a>
+<div class="navlinks"><a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
+<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a></div>
 </div></div>
 <div class="wrap">
 
@@ -291,7 +348,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <h2 class="sec">四、最新交易日预测（{s['latest_date']} 收盘信号）</h2>
 {timing_banner}
 <p>条件候选 <b>{len(latest)}</b> 只（按综合得分降序；历史累计入选板块：{ ' / '.join(f"{k} {v['share']*100:.1f}%" for k, v in s['board_mix'].items()) }）。<b>清单为模型输出，不构成买卖建议。</b></p>
-<table>
+<table class="pick">
 <tr><th>#</th><th>代码</th><th>名称</th><th>板块</th><th>共振级别</th><th>综合分</th><th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th><th>负偏度</th><th>成交额(亿)</th><th>市值(亿)</th></tr>
 {pick_rows}
 </table>
@@ -316,6 +373,9 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <b>免责声明</b>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。过往表现不预示未来收益。
 </div>
 </div></body></html>"""
+    html = html.replace('<table class="pick">', '<div class="tscroll pickwrap"><table class="pick">')
+    html = html.replace('<table>', '<div class="tscroll"><table>')
+    html = html.replace('</table>', '</table></div>')
     out_path = os.path.join(OUT, 'report.html')
     with open(out_path, 'w', encoding='utf-8') as fp:
         fp.write(html)

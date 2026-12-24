@@ -69,9 +69,26 @@ def clean_records(df, name_map):
     return out
 
 
-def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bold='main'):
-    """纯内联 SVG 折线图（离线可渲染）。"""
-    pad_l, pad_r, pad_t, pad_b = 55, 20, 28, 34
+def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bold='main', compact=False):
+    """纯内联 SVG 折线图（离线可渲染）；compact=True 为窄屏精简版（窄画布、大字号、图例自动换行）。"""
+    colors = colors or NAV_COLORS
+    labels = labels or NAV_LABELS
+    pad_l, pad_r = (36, 8) if compact else (55, 20)
+    pad_b = 26 if compact else 34
+    fs = 11.5 if compact else 11
+    fs_x = 10.5 if compact else 10
+    sw_bold, sw_thin = (2.2, 1.2) if compact else (2.6, 1.3)
+
+    # 图例自动换行排布（先算行数决定顶部留白）
+    legend, lx, row = [], pad_l, 0
+    for name in series:
+        label = labels.get(name, name)
+        w = 18 + sum(fs if ord(ch) > 127 else fs * 0.62 for ch in label)
+        if lx + w > width - pad_r and lx > pad_l:
+            lx, row = pad_l, row + 1
+        legend.append((name, label, lx, 6 + row * 16))
+        lx += w + 22
+    pad_t = 30 + row * 16
     iw, ih = width - pad_l - pad_r, height - pad_t - pad_b
     all_v = [v for arr in series.values() for v in arr]
     lo, hi = min(all_v), max(all_v)
@@ -81,33 +98,34 @@ def svg_line(dates, series, width=1120, height=330, colors=None, labels=None, bo
     def X(i): return pad_l + iw * i / max(len(dates) - 1, 1)
     def Y(v): return pad_t + ih * (1 - (v - lo) / (hi - lo))
 
-    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#fff">']
+    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="净值曲线" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#fff">']
     for k in range(5):
         val = lo + (hi - lo) * k / 4
         y = Y(val)
         parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#e8ecf2" stroke-width="1"/>')
-        parts.append(f'<text x="{pad_l-8}" y="{y+4:.1f}" text-anchor="end" font-size="11" fill="#7c8799">{val:.2f}</text>')
-    step = max(len(dates) // 7, 1)
+        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="{fs}" fill="#7c8799">{val:.2f}</text>')
+    step = max(len(dates) // (4 if compact else 7), 1)
     for i in range(0, len(dates), step):
-        parts.append(f'<text x="{X(i):.1f}" y="{height-10}" text-anchor="middle" font-size="10" fill="#7c8799">{dates[i][:7]}</text>')
+        parts.append(f'<text x="{X(i):.1f}" y="{height-10}" text-anchor="middle" font-size="{fs_x}" fill="#7c8799">{dates[i][:7]}</text>')
     colors = colors or NAV_COLORS
-    labels = labels or NAV_LABELS
     for name, arr in series.items():
         pts = ' '.join(f'{X(i):.1f},{Y(v):.1f}' for i, v in enumerate(arr))
-        sw = '2.6' if name == bold else '1.3'
-        parts.append(f'<polyline fill="none" stroke="{colors[name]}" stroke-width="{sw}" points="{pts}"/>')
-    lx = pad_l
-    for name in series:
-        parts.append(f'<rect x="{lx}" y="6" width="12" height="4" fill="{colors[name]}"/>')
-        parts.append(f'<text x="{lx+16}" y="11" font-size="11" fill="#40506b">{labels[name]}</text>')
-        lx += 125
+        sw = sw_bold if name == bold else sw_thin
+        parts.append(f'<polyline fill="none" stroke="{colors[name]}" stroke-width="{sw}" stroke-linejoin="round" points="{pts}"/>')
+    for name, label, x, y in legend:
+        parts.append(f'<rect x="{x:.1f}" y="{y}" width="11" height="4" fill="{colors[name]}"/>')
+        parts.append(f'<text x="{x+15:.1f}" y="{y+5}" font-size="{fs}" fill="#40506b">{label}</text>')
     parts.append('</svg>')
     return ''.join(parts)
 
 
-def svg_bars(cats, series_list, width=540, height=320, unit='%'):
-    """纯内联 SVG 分组柱状图。series_list: [(label, color, values)]"""
-    pad_l, pad_r, pad_t, pad_b = 42, 10, 28, 76
+def svg_bars(cats, series_list, width=540, height=320, unit='%', compact=False):
+    """纯内联 SVG 分组柱状图；compact=True 为窄屏精简版。series_list: [(label, color, values)]"""
+    pad_l, pad_r = (34, 6) if compact else (42, 10)
+    pad_t, pad_b = (30, 54) if compact else (28, 76)
+    fs_t = 11 if compact else 10
+    fs_c = 10 if compact else 9.5
+    fs_l = 11 if compact else 11
     iw, ih = width - pad_l - pad_r, height - pad_t - pad_b
     all_v = [v for _, _, arr in series_list for v in arr]
     lo, hi = min(0, min(all_v)), max(0, max(all_v))
@@ -117,12 +135,12 @@ def svg_bars(cats, series_list, width=540, height=320, unit='%'):
     def Y(v): return pad_t + ih * (1 - (v - lo) / (hi - lo))
 
     y0 = Y(0)
-    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#fff">']
+    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="柱状图" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;background:#fff">']
     for k in range(5):
         val = lo + (hi - lo) * k / 4
         y = Y(val)
         parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#e8ecf2"/>')
-        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="10" fill="#7c8799">{val:.0f}{unit}</text>')
+        parts.append(f'<text x="{pad_l-5}" y="{y+4:.1f}" text-anchor="end" font-size="{fs_t}" fill="#7c8799">{val:.0f}{unit}</text>')
     parts.append(f'<line x1="{pad_l}" y1="{y0:.1f}" x2="{width-pad_r}" y2="{y0:.1f}" stroke="#9aa4b5" stroke-width="1.2"/>')
     n = len(cats)
     gw = iw / max(n, 1)
@@ -135,17 +153,23 @@ def svg_bars(cats, series_list, width=540, height=320, unit='%'):
             y = min(Y(v), y0)
             h = abs(Y(v) - y0)
             parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{max(h,0.6):.1f}" fill="{color}"/>')
-        parts.append(f'<text x="{pad_l+gw*(i+0.5):.1f}" y="{height-pad_b+14}" text-anchor="end" '
-                     f'transform="rotate(-38 {pad_l+gw*(i+0.5):.1f} {height-pad_b+14})" '
-                     f'font-size="9.5" fill="#5a667a">{cat}</text>')
+        tx = pad_l + gw * (i + 0.5)
+        ty = height - pad_b + (12 if compact else 14)
+        parts.append(f'<text x="{tx:.1f}" y="{ty}" text-anchor="end" '
+                     f'transform="rotate(-38 {tx:.1f} {ty})" '
+                     f'font-size="{fs_c}" fill="#5a667a">{cat}</text>')
     lx = pad_l
     for label, color, _ in series_list:
         parts.append(f'<rect x="{lx}" y="6" width="11" height="8" fill="{color}"/>')
-        parts.append(f'<text x="{lx+15}" y="14" font-size="11" fill="#40506b">{label}</text>')
-        lx += 110
+        parts.append(f'<text x="{lx+15}" y="14" font-size="{fs_l}" fill="#40506b">{label}</text>')
+        lx += 18 + sum(fs_l if ord(ch) > 127 else fs_l * 0.62 for ch in label) + 16
     parts.append('</svg>')
     return ''.join(parts)
 
+def chart_duo(full_svg, compact_svg):
+    """桌面版 / 窄屏精简版双 SVG，由 CSS 媒体查询自动切换。"""
+    return (f'<div class="chart-full">{full_svg}</div>'
+            f'<div class="chart-compact">{compact_svg}</div>')
 
 def build():
     s = json.load(open(os.path.join(OUT, 'summary.json'), encoding='utf-8'))
@@ -252,13 +276,13 @@ def build():
         lvl = str(r['resonance'])
         badge = 'badge-red' if '🔥' in lvl else 'badge-amber'
         pick_rows += (
-            f"<tr><td>{i}</td><td class='mono'>{r['order_book_id']}</td><td>{r['name']}</td>"
-            f"<td>{r.get('board', '—')}</td>"
-            f"<td><span class='badge {badge}'>{lvl}</span></td>"
-            f"<td>{r['score']:.3f}</td><td>{r['close']:.2f}</td>"
-            f"<td>{r['dist_to_60d_high']*100:.1f}%</td><td>{r['vol_ratio']:.2f}</td>"
-            f"<td>{r['ret_20']*100:.1f}%</td><td>{r['skew20']:.2f}</td>"
-            f"<td>{r['amount_yi']:.2f}</td><td>{r['mcap_yi']:.0f}</td></tr>")
+            f"<tr><td>{i}</td><td class='mono' data-label='代码'>{r['order_book_id']}</td><td data-label='名称'>{r['name']}</td>"
+            f"<td data-label='板块'>{r.get('board', '—')}</td>"
+            f"<td data-label='共振级别'><span class='badge {badge}'>{lvl}</span></td>"
+            f"<td data-label='综合分'>{r['score']:.3f}</td><td data-label='收盘价'>{r['close']:.2f}</td>"
+            f"<td data-label='距60日高点'>{r['dist_to_60d_high']*100:.1f}%</td><td data-label='量比'>{r['vol_ratio']:.2f}</td>"
+            f"<td data-label='20日涨幅'>{r['ret_20']*100:.1f}%</td><td data-label='负偏度'>{r['skew20']:.2f}</td>"
+            f"<td data-label='成交额(亿)'>{r['amount_yi']:.2f}</td><td data-label='市值(亿)'>{r['mcap_yi']:.0f}</td></tr>")
 
     if 'board' in latest.columns and not latest.empty:
         _bm = latest['board'].value_counts()
@@ -288,32 +312,42 @@ def build():
     ic_is_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_IS']]
     ic_oos_v = [round(float(v) * 100, 2) for v in ic_m['IC_mean_OOS']]
 
-    nav_svg = svg_line(nav_dates, nav_series)
-    ic_svg = svg_bars(ic_names, [('样本内 IC', '#2c5cc5', ic_is_v),
-                                 ('样本外 IC', '#d9382e', ic_oos_v)], width=540, height=330)
-    year_svg = svg_bars(years, [('全A等权', '#8a94a6', yr_bench),
-                                ('主策略', '#d9382e', yr_main)], width=540, height=330)
+    ic_series = [('样本内 IC', '#2c5cc5', ic_is_v), ('样本外 IC', '#d9382e', ic_oos_v)]
+    year_series = [('全A等权', '#8a94a6', yr_bench), ('主策略', '#d9382e', yr_main)]
+    nav_svg = chart_duo(
+        svg_line(nav_dates, nav_series),
+        svg_line(nav_dates, nav_series, width=420, height=290, compact=True),
+    )
+    ic_svg = chart_duo(
+        svg_bars(ic_names, ic_series, width=540, height=330),
+        svg_bars(ic_names, ic_series, width=420, height=300, compact=True),
+    )
+    year_svg = chart_duo(
+        svg_bars(years, year_series, width=540, height=330),
+        svg_bars(years, year_series, width=420, height=300, compact=True),
+    )
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A股低波缩量突破主策略 V3.2 · 验证回测</title>
 <style>
-:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}}
+:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;--gutter:clamp(12px,2.4vw,20px)}}
 *{{box-sizing:border-box}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6}}
-.wrap{{max-width:1180px;margin:0 auto;padding:28px 20px 60px}}
-header{{background:linear-gradient(120deg,#1c355e,#2c5cc5);color:#fff;border-radius:14px;padding:28px 32px;margin-bottom:22px}}
-header h1{{margin:0 0 6px;font-size:26px;letter-spacing:.5px}}
-header .meta{{opacity:.85;font-size:12px}}
-.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:18px 22px;margin-bottom:22px}}
-.tldr h2{{margin:0 0 10px;font-size:17px}}
-.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 4px}}
-.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:12px 14px}}
-.kpi .v{{font-size:22px;font-weight:700;color:var(--red)}}
+html{{scroll-padding-top:80px;-webkit-text-size-adjust:100%;text-size-adjust:100%}}
+body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;overflow-wrap:break-word}}
+.wrap{{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,28px) var(--gutter) 60px}}
+header{{background:linear-gradient(120deg,#1c355e,#2c5cc5);color:#fff;border-radius:14px;padding:clamp(18px,2.8vw,28px) clamp(16px,2.8vw,32px);margin-bottom:22px}}
+header h1{{margin:0 0 6px;font-size:clamp(20px,2.6vw,26px);letter-spacing:.5px;line-height:1.3}}
+header .meta{{opacity:.86;font-size:12px}}
+.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:clamp(14px,2vw,18px) clamp(14px,2.2vw,22px);margin-bottom:22px}}
+.tldr h2{{margin:0 0 10px;font-size:clamp(15px,1.6vw,17px)}}
+.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.2vw,12px);margin:14px 0 4px}}
+.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:clamp(10px,1.4vw,12px) clamp(10px,1.5vw,14px);min-width:0}}
+.kpi .v{{font-size:clamp(18px,1.8vw,22px);font-weight:700;color:var(--red)}}
 .kpi .l{{font-size:12px;color:var(--sub)}}
-section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}}
-h2.sec{{margin:0 0 12px;font-size:18px;border-left:4px solid var(--blue);padding-left:10px}}
+section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2.2vw,20px) clamp(12px,2.2vw,24px);margin-bottom:18px;scroll-margin-top:68px}}
+h2.sec{{margin:0 0 12px;font-size:clamp(16px,1.8vw,18px);border-left:4px solid var(--blue);padding-left:10px;line-height:1.35}}
 h3{{font-size:15px;margin:18px 0 8px;color:#30425d}}
 p{{margin:8px 0}}
 table{{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}}
@@ -327,8 +361,8 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 .badge{{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;white-space:nowrap}}
 .badge-red{{background:#fdecea;color:#c23127}}
 .badge-amber{{background:#fdf3e3;color:#a66a08}}
-.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap}}
-.grid2{{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
+.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap;overflow-x:auto}}
+.grid2{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}}
 .small{{font-size:12px;color:var(--sub)}}
 .src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
 .warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
@@ -337,18 +371,57 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 .banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
 .disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
 .topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
-.topbar-in{{max-width:1180px;margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;gap:4px}}
-.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:auto;white-space:nowrap}}
+.topbar-in{{max-width:1180px;margin:0 auto;padding:4px var(--gutter);min-height:54px;display:flex;align-items:center;gap:4px}}
+.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:6px;white-space:nowrap;flex:0 0 auto}}
 .topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
-.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap}}
+.navlinks{{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}}
+.navlinks::-webkit-scrollbar{{display:none}}
+.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap;flex:0 0 auto}}
 .topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
-section{{scroll-margin-top:68px;overflow-x:auto}}
-@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}.topbar a.nv{{display:none}}}}
+.tscroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
+.chart-full{{display:block;min-width:0}}
+.chart-compact{{display:none;min-width:0}}
+.chart-full svg,.chart-compact svg{{display:block;max-width:100%}}
+@media(max-width:820px){{
+  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  th,td{{padding:7px 8px;font-size:12px}}
+  table{{font-size:12px}}
+  section{{padding:14px 12px;border-radius:10px}}
+  header{{border-radius:12px}}
+  .tldr{{padding:14px}}
+}}
+@media(max-width:720px){{
+  .chart-full{{display:none}}
+  .chart-compact{{display:block}}
+}}
+@media(max-width:620px){{
+  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .pickwrap{{overflow:visible}}
+  table.pick{{display:block;width:100%}}
+  table.pick tr:first-child{{display:none}}
+  table.pick tr{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}}
+  table.pick td{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}}
+  table.pick td::before{{content:attr(data-label);color:var(--sub);font-size:11px;font-weight:600;text-align:left;flex:0 0 auto}}
+  table.pick td:nth-child(1){{display:none}}
+  table.pick td:last-child{{grid-column:1/-1}}
+  table.pick tr.hl td{{background:transparent}}
+  .wrap{{padding-top:14px}}
+  header h1{{font-size:19px}}
+  .formula{{font-size:11.5px;padding:10px 12px}}
+}}
+@media(prefers-reduced-motion:reduce){{*{{transition:none!important;animation:none!important}}}}
+@media print{{
+  .topbar{{display:none}}
+  body{{background:#fff}}
+  section,.tldr,header{{break-inside:avoid}}
+  .chart-compact{{display:none}}
+  .chart-full{{display:block}}
+}}
 </style></head><body>
 <div class="topbar"><div class="topbar-in">
 <a class="brand" href="../../index.html">← 返回预测总览</a>
-<a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
-<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a>
+<div class="navlinks"><a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
+<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a></div>
 </div></div>
 <div class="wrap">
 
@@ -472,7 +545,7 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
 <p>按主策略 V3.2（低波缩量突破准备 + 尾部风险过滤 + Walk-Forward 滚动权重 + 财报公告日 PIT 财务质量硬过滤 + 急跌熔断风控择时）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
 {"<p class='small' style='color:#a12a1e'><b>本次风控择时未通过：</b>以上为条件候选观察名单，本期不新开仓（空仓观察）。</p>" if not timing_ok else ""}
 <p class="small">本期板块分布：{board_mix_text}。选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所。</p>
-<table>
+<table class="pick">
 <tr><th>#</th><th>代码</th><th>名称</th><th>板块</th><th>共振级别</th><th>综合分</th><th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th><th>负偏度</th><th>成交额(亿)</th><th>市值(亿)</th></tr>
 {pick_rows}
 </table>
@@ -536,6 +609,9 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
     with open(os.path.join(RESULTS_DIR, 'predictions.json'), 'w', encoding='utf-8') as fp:
         json.dump(predictions, fp, ensure_ascii=False, indent=2, default=str)
 
+    html = html.replace('<table class="pick">', '<div class="tscroll pickwrap"><table class="pick">')
+    html = html.replace('<table>', '<div class="tscroll"><table>')
+    html = html.replace('</table>', '</table></div>')
     out_path = os.path.join(OUT, 'report.html')
     with open(out_path, 'w', encoding='utf-8') as fp:
         fp.write(html)
