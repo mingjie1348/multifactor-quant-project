@@ -336,8 +336,21 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 .banner.ok{{background:#eef8f2;border-color:#bde3cd;color:#1a6b47}}
 .banner.bad{{background:#fff1ef;border-color:#f0bdb6;color:#a12a1e}}
 .disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
-@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}}}
-</style></head><body><div class="wrap">
+.topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
+.topbar-in{{max-width:1180px;margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;gap:4px}}
+.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:auto;white-space:nowrap}}
+.topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
+.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap}}
+.topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
+section{{scroll-margin-top:68px;overflow-x:auto}}
+@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}.topbar a.nv{{display:none}}}}
+</style></head><body>
+<div class="topbar"><div class="topbar-in">
+<a class="brand" href="../../index.html">← 返回预测总览</a>
+<a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
+<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a>
+</div></div>
+<div class="wrap">
 
 <header>
 <h1>A股低波缩量突破主策略 V3.2 · 验证回测</h1>
@@ -370,7 +383,7 @@ V3.2 在 V3.1（Walk-Forward 滚动权重替代固定权重）基础上，新增
 <p class="small">注：红涨绿跌按 A 股习惯；年化按 242 交易日。回测成本：买入 0.08%（佣金 0.03% + 滑点 0.05%），卖出 0.13%（佣金 0.03% + 印花税 0.05% + 滑点 0.05%）；T 日收盘信号、T+1 开盘成交。</p>
 </div>
 
-<section>
+<section id="s1">
 <h2 class="sec">一、条件拆解与组合公式</h2>
 <h3>需求拆解（技术面 + 量价 + 尾部风险 + 资金 + 估值 + 排除条件）</h3>
 <table>
@@ -400,7 +413,7 @@ V3.2 在 V3.1（Walk-Forward 滚动权重替代固定权重）基础上，新增
 <p class="small"><b>共振分级</b>：技术维（趋势基底 + 贴近前高）、量价维（波动收缩 + 不追高）、价值维（BM 中位数以上）三维同时满足 = 🔥三维共振；满足两维 = ✅双维共振；一维 = 🟡单维达标。</p>
 </section>
 
-<section>
+<section id="s2">
 <h2 class="sec">二、主策略因子群 V3.2（8 因子 / 6 维 · Walk-Forward 滚动权重）</h2>
 <p>全部因子统一为<b>正向（越大越好）</b>，先做截面百分位排名 + 单位标准差缩放，再按逐期权重合成；单因子 IC 为 10 日持有前向收益（T+1 开盘买入 → T+11 开盘卖出）的 Spearman Rank IC。V3.1 起不再手工固定权重、V3.2 继续沿用：{wf_rule} <code>vcp_squeeze</code> 仅作形态硬约束、不参与打分。</p>
 <div class="formula">ICIR_i(T) = mean(IC_i[T-{wf_window} : T]) / std(IC_i[T-{wf_window} : T])
@@ -418,7 +431,7 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
 <p class="src">数据来源：本地 DuckDB（data/market.duckdb，AKShare 免费源：新浪日线 / 百度市净率 / 申万行业 / 交易所列表；东方财富业绩报表公告日），统计截止 {s['latest_date']}；样本内 2013-01-01~2023-12-31，样本外 2024-01-01~{s['latest_date']}。</p>
 </section>
 
-<section>
+<section id="s3">
 <h2 class="sec">三、验证回测与条件逐层消融</h2>
 <p><b>净值曲线</b>（起点 2013-01-01 = 1.0；精确日度净值见 <code>results/trend_breakout_v2/nav_curves.csv</code>）</p>
 {nav_svg}
@@ -454,7 +467,7 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
 <p class="src">数据来源与口径：本地 DuckDB（2012-01-01 起加载以保证 60 日指标预热，评估 2013-01-01 起）；成本双边计；基准为同等股票池全 A 等权日度再平衡（未扣成本）。</p>
 </section>
 
-<section>
+<section id="s4">
 <h2 class="sec">四、最新交易日预测股票清单（{s['latest_date']} 收盘信号）</h2>
 <p>按主策略 V3.2（低波缩量突破准备 + 尾部风险过滤 + Walk-Forward 滚动权重 + 财报公告日 PIT 财务质量硬过滤 + 急跌熔断风控择时）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
 {"<p class='small' style='color:#a12a1e'><b>本次风控择时未通过：</b>以上为条件候选观察名单，本期不新开仓（空仓观察）。</p>" if not timing_ok else ""}
@@ -467,7 +480,7 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
 <p class="src">数据来源：本地 DuckDB（data/market.duckdb），行情与估值截止 {s['latest_date']} 收盘；共振分级按本文第一节三维判定规则。</p>
 </section>
 
-<section>
+<section id="s5">
 <h2 class="sec">五、风险提示</h2>
 <div class="warn">
 <ul>

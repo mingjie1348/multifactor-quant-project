@@ -1,7 +1,7 @@
 {
   "strategy": "成长板块策略 V1.1（创业板 + 中小板 · Walk-Forward 权重）",
   "date": "2026-12-23",
-  "generated_at": "2026-12-25 01:12 CST",
+  "generated_at": "2026-12-25 01:44 CST",
   "timing_ok": false,
   "timing_note": "板块择时未通过：等权指数 2.318 < MA20 2.362，本期不新开仓；下列为条件候选观察名单",
   "latest": [

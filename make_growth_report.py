@@ -190,8 +190,21 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 .warnbox{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
 .disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
 .formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap}}
-@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}}}
-</style></head><body><div class="wrap">
+.topbar{{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}}
+.topbar-in{{max-width:1180px;margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;gap:4px}}
+.topbar .brand{{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);font-size:13.5px;padding:6px 10px;border-radius:8px;margin-right:auto;white-space:nowrap}}
+.topbar .brand:hover{{background:#eef2f9;text-decoration:none}}
+.topbar a.nv{{font-size:12.5px;color:var(--sub);padding:6px 10px;border-radius:8px;font-weight:550;white-space:nowrap}}
+.topbar a.nv:hover{{background:#eef2f9;color:var(--ink);text-decoration:none}}
+section{{scroll-margin-top:68px;overflow-x:auto}}
+@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}.topbar a.nv{{display:none}}}}
+</style></head><body>
+<div class="topbar"><div class="topbar-in">
+<a class="brand" href="../../index.html">← 返回预测总览</a>
+<a class="nv" href="#s1">条件拆解</a><a class="nv" href="#s2">因子群</a>
+<a class="nv" href="#s3">验证回测</a><a class="nv" href="#s4">最新预测</a><a class="nv" href="#s5">风险提示</a>
+</div></div>
+<div class="wrap">
 
 <header>
 <h1>成长板块策略 V1.1 · 创业板 + 中小板（Top5 · Walk-Forward 权重）</h1>
@@ -218,7 +231,7 @@ V1.1 将固定权重替换为<b>成长池内 Walk-Forward 滚动 ICIR 权重</b>
 最大回撤 {pct(no_timing['max_drawdown'])} → {pct(final['max_drawdown'])} 明显改善。成本口径同主策略：买 0.08% / 卖 0.13%。</p>
 </div>
 
-<section>
+<section id="s1">
 <h2 class="sec">一、条件拆解与组合公式</h2>
 <table>
 <tr><th>维度</th><th>规则（成长策略 V1.1）</th><th>说明</th></tr>
@@ -239,7 +252,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <p class="small"><b>财务质量硬过滤（已评估、默认未启用）</b>：主策略 V3.2 使用按财报公告日 <code>notice_date &lt; T</code> point-in-time 生效的 ROE / 非亏损硬过滤。成长策略已接入同一过滤实现并做过样本内/外对照：成长池中亏损或低 ROE 的早期成长股贡献了较多超额，启用硬过滤后全样本与样本外的年化、夏普均明显下降，故默认关闭（<code>GROWTH_FIN_CFG.enabled=False</code>）；如需启用可单独打开并重新走样本外验证。</p>
 </section>
 
-<section>
+<section id="s2">
 <h2 class="sec">二、因子群在成长池内的 IC / IR</h2>
 <p>8 因子沿用主策略定义；权重改由<b>成长池内 Walk-Forward 滚动 ICIR</b>逐期确定（回看 {wf_window} 期、至少 {wf_min} 期、单因子上限 {pct(wf_cap, 0)}、预热等权）。
 下表为<b>成长池内截面</b>（{s['universe']['codes']} 只）的 10 日持有 Spearman Rank IC；权重列为「最新 / 全回测均值」，权重明细见 <code>results/growth_board/wf_weights.csv</code>。</p>
@@ -254,7 +267,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <p class="src">成长池内 alpha13 / amount_cv / maxret20 / skew20 IC 均高于全市场，说明量价结构与尾部风险因子在成长板块更有效；bm_log 在成长池内 IC 仍为正但多空差较弱（样本内 G5-G1 为负），仅作分散化保留。</p>
 </section>
 
-<section>
+<section id="s3">
 <h2 class="sec">三、验证回测与逐层消融</h2>
 <p><b>净值曲线</b>（起点 2013-01-01 = 1.0）</p>
 {nav_svg}
@@ -274,7 +287,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <p class="src">口径：成长板块等权基准 = 同一可交易股票池（含 ST/流动性/价格/上市天数过滤）等权日度再平衡、未扣成本；策略双边计成本；择时使用 T 日收盘可得的基准指数与 MA20，T+1 开盘执行。</p>
 </section>
 
-<section>
+<section id="s4">
 <h2 class="sec">四、最新交易日预测（{s['latest_date']} 收盘信号）</h2>
 {timing_banner}
 <p>条件候选 <b>{len(latest)}</b> 只（按综合得分降序；历史累计入选板块：{ ' / '.join(f"{k} {v['share']*100:.1f}%" for k, v in s['board_mix'].items()) }）。<b>清单为模型输出，不构成买卖建议。</b></p>
@@ -285,7 +298,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <p class="src">数据来源：本地 DuckDB（data/market.duckdb），行情与估值截止 {s['latest_date']} 收盘。</p>
 </section>
 
-<section>
+<section id="s5">
 <h2 class="sec">五、风险提示</h2>
 <div class="warnbox">
 <ul>

@@ -11,7 +11,7 @@
 
 - **数据源**：全部免费、免注册，行情与估值通过 AKShare 获取（新浪财经日线、百度股市通市净率、申万宏源行业分类、交易所股票列表）；财务质量数据直接调用东方财富业绩报表接口 `RPT_LICO_FN_CPD`，取 `NOTICE_DATE`（公告日）与 `UPDATE_DATE`（更新日）严格区分，避免 AKShare 封装字段「最新公告日期」实为更新日带来的前视。
 - **数据存储**：单个 DuckDB 库 `data/market.duckdb`（不随仓库上传）；GitHub Actions 按日缓存数据库与下载分块，实现云端全自动重算与 Pages 发布。
-- **线上页面**：`https://mingjie1348.github.io/multifactor-quant-project/` —— 每日预测股票结果 + 完整回测研报。
+- **线上页面**：`https://mingjie1348.github.io/multifactor-quant-project/` —— 看板式首页：顶部两套策略择时状态 + 本期 KPI 概览 → 主策略 Top10 清单与板块分布 → 净值/回撤曲线与分层绩效 → 成长策略候选与净值 → 研报与数据下载；两份完整回测研报页带顶部锚点导航。
 
 ## 项目结构
 
@@ -31,7 +31,7 @@
 │   ├── growth_board/      # 成长板块策略回测结果、研报 report.html、nav_curves.csv、wf_weights.csv 等
 │   ├── predictions.json   # 主策略每日预测清单（含急跌熔断择时状态与提醒文案）
 │   └── growth_predictions.json # 成长策略每日预测清单（含板块择时状态）
-├── scripts/build_pages.py # 从 results/ 构建纯静态 Pages 站点（双策略）
+├── scripts/build_pages.py # 从 results/ 构建纯静态 Pages 看板（双策略、净值/回撤图、板块分布、数据下载）
 ├── main.py                # 主入口（调用 run_strategy.run）
 ├── run_strategy.py        # 主策略回测、因子检验与预测输出
 ├── run_growth.py          # 成长板块策略回测、因子检验与预测输出
