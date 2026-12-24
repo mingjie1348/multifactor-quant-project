@@ -63,9 +63,8 @@ jobs:
 
       - name: 恢复 DuckDB 与下载分块缓存
         id: cache-data
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          save-always: true
           path: |
             data/market.duckdb
             data/cache
@@ -164,6 +163,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+      - name: 保存 DuckDB 与下载分块缓存（失败也保存）
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/market.duckdb
+            data/cache
+          key: ${{ steps.cache-data.outputs.cache-primary-key }}
 
   deploy:
     needs: research
