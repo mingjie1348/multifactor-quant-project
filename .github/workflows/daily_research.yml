@@ -65,6 +65,7 @@ jobs:
         id: cache-data
         uses: actions/cache@v4
         with:
+          save-always: true
           path: |
             data/market.duckdb
             data/cache
@@ -78,13 +79,43 @@ jobs:
           END_DATE: ${{ inputs.end_date }}
         run: |
           set -euo pipefail
-          TARGET_DATE="${END_DATE:-$(date +%F)}"
+          if [ -n "${END_DATE:-}" ]; then
+            TARGET_DATE="$END_DATE"
+          else
+            # 取最近一个已收盘的工作日（北京时间 16:00 前视为当日尚未收盘）
+            if [ "$(date +%H)" -lt 16 ]; then
+              TARGET_DATE="$(date -d 'yesterday' +%F)"
+            else
+              TARGET_DATE="$(date +%F)"
+            fi
+            DOW="$(date -d "$TARGET_DATE" +%u)"
+            if [ "$DOW" -eq 6 ]; then TARGET_DATE="$(date -d "$TARGET_DATE -1 day" +%F)"; fi
+            if [ "$DOW" -eq 7 ]; then TARGET_DATE="$(date -d "$TARGET_DATE -2 day" +%F)"; fi
+          fi
+          export TARGET_DATE
+          echo "TARGET_DATE=$TARGET_DATE" >> "$GITHUB_ENV"
           echo "目标日期: ${TARGET_DATE}, 并发线程: ${DOWNLOAD_WORKERS:-6}"
           if [ "${FULL_REBUILD:-}" = "true" ] || [ ! -s data/market.duckdb ]; then
             echo "无可用数据库缓存或已强制全量：执行全量下载（分块缓存自动断点续传）"
             python -m src.data_loader --end-date "$TARGET_DATE"
           else
             echo "复用缓存数据库：执行增量更新"
+            # 清理缓存库中晚于目标日的残缺行（例如盘中手动触发下载到的半日行情）
+            python - <<'PY'
+          import os
+          from src.storage import get_store
+          target = os.environ['TARGET_DATE']
+          store = get_store()
+          con = store.connect()
+          for tbl in ('bars', 'factor_panel', 'calendar'):
+              if not store.has_table(tbl, con):
+                  continue
+              n = con.execute(f'SELECT count(*) FROM {tbl} WHERE trade_date > CAST(? AS DATE)', [target]).fetchone()[0]
+              if n:
+                  con.execute(f'DELETE FROM {tbl} WHERE trade_date > CAST(? AS DATE)', [target])
+                  print(f'清理 {tbl} 中晚于 {target} 的残缺行 {n} 条')
+          store.close()
+          PY
           fi
           python -m src.updater --end-date "$TARGET_DATE"
           python -m src.storage checkpoint

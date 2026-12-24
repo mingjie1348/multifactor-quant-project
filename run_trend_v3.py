@@ -109,6 +109,13 @@ def run():
     for mode in MODES:
         cand = select_v3(last, raw, f, z, comp, neu_rows, ind, inst, cfg,
                          mode=mode, u_cache=u_cache)
+        if cand.empty:
+            print(f'  警告：{mode} 在最新交易日 {last.date()} 无候选，写出空清单', flush=True)
+            cand = pd.DataFrame(columns=['score', 'raw_score', 'neu_score', 'close',
+                                         'dist_to_60d_high', 'vol_ratio', 'ret_20',
+                                         'vcp_squeeze', 'amount_yi', 'mcap_yi', 'bm_log',
+                                         'industry'])
+            cand.index.name = 'order_book_id'
         cand['industry_name'] = cand['industry'].map(
             lambda k: '未知' if k == 0 else id_to_name.get(int(k), str(k)))
         cand.to_csv(os.path.join(OUT_DIR, f'latest_{mode}.csv'), encoding='utf-8-sig')
