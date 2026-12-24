@@ -14,8 +14,12 @@ A股低波缩量突破主策略（V3.0，唯一正式策略）
 形态硬约束（vcp_squeeze 仅作形态约束，不参与打分）：
   中期趋势基底（close > MA60 且 MA20 > MA60）
   + 贴近 60 日高点（≥ 0.92×）+ 波动收缩 + 不追高（量比 < 1.5、20 日涨幅 < 35%）
-  + 股票池过滤（沪深 A 股、非 ST/退市、上市≥180 天、成交额≥5000 万、价≥2 元、剔除涨停）
+  + 股票池过滤（沪深 A 股，含主板 / 中小板 / 创业板 / 科创板，排除北交所；非 ST/退市、
+    上市≥180 天、成交额≥5000 万、价≥2 元、剔除涨停）
   + BM ≥ 池中位数 → 综合分 Top 10 等权持有。
+  波动收敛门槛按<b>同板块中位数</b>比较（board_rel_vol=True）：中小板 / 创业板波动天然高于主板，
+  用全市场中位数会系统性压低其入选；同板块比较后全周期年化 15.29% → 15.64%，夏普 0.82 → 0.83，
+  最大回撤 -26.18% → -25.46%，样本外 13.85% → 13.65%（差异在噪声内）。
 
 交易与回测口径（杜绝前视偏差）：
   T 日收盘用 T 日及之前数据计算因子与信号；T+1 日开盘成交；持有 hold 个交易日；
@@ -49,8 +53,31 @@ START_EVAL = '2013-01-01'
 IS_END = '2023-12-31'
 OOS_START = '2024-01-01'
 
-SHANGHAI_SZHEX_PREFIX = ('000', '001', '002', '003', '300', '301',
+SHANGHAI_SZHEX_PREFIX = ('000', '001', '002', '003', '300', '301', '302',
                          '600', '601', '603', '605', '688', '689')
+
+# 板块识别（002/003 原中小板；300/301/302 创业板；688/689 科创板；主板含 000/001/600/601/603/605）
+BOARD_PREFIX = {
+    '科创板': ('688', '689'),
+    '创业板': ('300', '301', '302'),
+    '中小板': ('002', '003'),
+    '主板': ('000', '001', '600', '601', '603', '605'),
+}
+
+
+def board_of(codes) -> pd.Series:
+    """按证券代码前缀返回所属板块（主板 / 中小板 / 创业板 / 科创板 / 其他），保留原索引。"""
+    if isinstance(codes, pd.Series):
+        idx = codes.index
+    elif isinstance(codes, pd.Index):
+        idx = codes
+    else:
+        idx = pd.Index(list(codes))
+    s = pd.Series(idx.astype(str), index=idx)
+    out = pd.Series('其他', index=idx, dtype='object')
+    for name in ('科创板', '创业板', '中小板', '主板'):
+        out[s.str.startswith(BOARD_PREFIX[name])] = name
+    return out
 
 # 主策略因子群：名称 -> (维度, 说明, 合成权重)，权重合计 1.0
 # 相对 V2.1 的 7 因子按 0.85 缩放，新增 skew20 权重 0.15
@@ -80,6 +107,7 @@ CFG = {
     'near_high_ratio': 0.92,   # 收盘价 ≥ 近60日最高价 × 0.92（突破准备）
     'max_vol_surge': 1.5,      # 突破日量比上限（不追放巨量）
     'max_ret20': 0.35,         # 20日涨幅上限（不追高）
+    'board_rel_vol': True,     # 波动收敛门槛按同板块中位数比较（避免系统性压低创业板/中小板）
 }
 
 
@@ -252,7 +280,13 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None):
 
     cond_trend = (c > ma60) & (ma20 > ma60)
     cond_near = c >= hi60 * cfg['near_high_ratio']
-    cond_vcp = (f['vcp_squeeze'].loc[date] > 0) & (f['low_vol'].loc[date] > f['low_vol'].loc[date][u].median())
+    lv = f['low_vol'].loc[date]
+    if cfg.get('board_rel_vol', True):
+        thr = (lv[u].groupby(board_of(lv[u].index)).transform('median')
+               .reindex(lv.index).fillna(lv[u].median()))
+    else:
+        thr = lv[u].median()
+    cond_vcp = (f['vcp_squeeze'].loc[date] > 0) & (lv > thr)
     cond_no_chase = (vol_ratio < cfg['max_vol_surge']) & \
                     (c / c20 - 1 < cfg['max_ret20']) & \
                     (f['maxret20'].loc[date] > -0.085)
@@ -271,6 +305,7 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None):
         return pd.DataFrame()
     cand = s.nlargest(cfg['max_stocks'])
     out = pd.DataFrame({'score': cand})
+    out['board'] = board_of(cand.index)
     out['close'] = c[cand.index]
     out['dist_to_60d_high'] = c[cand.index] / hi60[cand.index] - 1
     out['vol_ratio'] = vol_ratio[cand.index]

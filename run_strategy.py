@@ -18,6 +18,7 @@ from src.strategy import (
     START_EVAL, IS_END, OOS_START, CFG, FACTOR_GROUPS, load_panels, cs_rank_z,
     build_inst_info, universe_at, simulate, performance, yearly_returns,
     excess_stats, compute_factors, composite_score, evaluate_factors, select_stocks,
+    board_of,
 )
 
 OUT_DIR = os.path.join(RESULTS_DIR, 'trend_breakout_v2')
@@ -141,6 +142,16 @@ def run():
     # 兼容旧路径，便于历史脚本与链接平稳过渡
     latest.to_csv(os.path.join(OUT_DIR, 'latest_vcp_pullback.csv'), encoding='utf-8-sig')
 
+    # 板块分布：历史上主策略累计入选的板块占比
+    board_all = board_of(raw['close'].columns)
+    mix = {}
+    for rec in main['positions']:
+        for b, n in board_all.reindex(rec['codes']).fillna('其他').value_counts().items():
+            mix[b] = mix.get(b, 0) + int(n)
+    mix_total = sum(mix.values()) or 1
+    board_mix = {k: {'n': v, 'share': round(v / mix_total, 4)} for k, v in sorted(mix.items(), key=lambda x: -x[1])}
+    latest_board = {str(k): int(v) for k, v in latest['board'].value_counts().items()} if not latest.empty else {}
+
     nav_df = pd.DataFrame({'bench': bench_nav})
     for mode in MODES:
         nav_df[mode] = sims[mode]['nav']
@@ -155,6 +166,7 @@ def run():
         'performance': perf, 'segments': seg, 'excess': excess,
         'sensitivity': sens, 'main_turnover': main['turnover'],
         'latest_date': str(last.date()),
+        'board_mix': board_mix, 'latest_board': latest_board,
     }
     with open(os.path.join(OUT_DIR, 'summary.json'), 'w', encoding='utf-8') as fp:
         json.dump(summary, fp, ensure_ascii=False, indent=2, default=str)

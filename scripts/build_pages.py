@@ -119,6 +119,7 @@ def prediction_rows(rows: list[dict]) -> str:
             str(i),
             f'<span class="mono">{esc(code)}</span>',
             name,
+            esc(r.get("board", "") or "—"),
             num(r.get("score")),
             badge,
             num(r.get("close"), 2),
@@ -131,7 +132,7 @@ def prediction_rows(rows: list[dict]) -> str:
             num(r.get("mcap_yi"), 0),
         ]
         out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
-    return "\n".join(out) or '<tr><td colspan="13" class="muted">暂无预测结果</td></tr>'
+    return "\n".join(out) or '<tr><td colspan="14" class="muted">暂无预测结果</td></tr>'
 
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
@@ -161,7 +162,7 @@ h2 { font-size:19px; margin:32px 0 14px; padding-left:10px; border-left:3px soli
 .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--card); }
 table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
 th,td { padding:10px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
-th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3),th:nth-child(5),td:nth-child(5) { text-align:left; }
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4),th:nth-child(6),td:nth-child(6) { text-align:left; }
 th { background:#eef2f8; color:#40506b; font-weight:600; position:sticky; top:0; }
 tr:last-child td { border-bottom:none; }
 tbody tr:hover { background:#f8faff; }
@@ -193,11 +194,12 @@ footer { margin-top:24px; color:var(--muted); font-size:12px; }
 <div class="cards">__CARDS__</div>
 <h2>预测股票结果（主策略 V3.0 · Top 10）</h2>
 <div class="table-wrap"><table><thead><tr>
-<th>#</th><th>代码</th><th>名称</th><th>综合分</th><th>共振</th>
+<th>#</th><th>代码</th><th>名称</th><th>板块</th><th>综合分</th><th>共振</th>
 <th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th>
 <th>负偏度</th><th>波动收缩</th><th>成交额(亿)</th><th>市值(亿)</th>
 </tr></thead><tbody>__PREDICTION_ROWS__</tbody></table></div>
-<p class="note">按综合得分降序；「共振」为三维共振信号标记；20 日涨幅与距 60 日高点采用 A 股习惯（红涨绿跌）。</p>
+<p class="note">按综合得分降序；选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所；「共振」为三维共振信号标记；20 日涨幅与距 60 日高点采用 A 股习惯（红涨绿跌）。</p>
+<p class="note">本期板块分布：<b>__BOARD_NOTE__</b></p>
 <h2>主策略绩效（样本内 2013–2023 / 样本外 2024–至今）</h2>
 <div class="table-wrap">__PERF_TABLE__</div>
 <h2>数据与报告文件</h2>
@@ -256,6 +258,11 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict) 
         for f in files if f.endswith((".csv", ".json"))
     ) or '<li class="muted">暂无数据文件</li>'
 
+    mix: dict[str, int] = {}
+    for r in rows:
+        b = str(r.get("board") or "—")
+        mix[b] = mix.get(b, 0) + 1
+    board_note = " / ".join(f"{esc(k)} {v} 只" for k, v in mix.items()) or "—"
     now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M CST")
     date_label = latest_date or pred.get("date", "")
     replacements = {
@@ -269,6 +276,7 @@ def render_index(files: list[str], latest_date: str, summary: dict, pred: dict) 
         ),
         "__CARDS__": cards,
         "__PREDICTION_ROWS__": prediction_rows(rows),
+        "__BOARD_NOTE__": board_note,
         "__PERF_TABLE__": perf_table,
         "__FILE_LIST__": file_list,
     }

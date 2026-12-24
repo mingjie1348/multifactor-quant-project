@@ -206,11 +206,18 @@ def build():
         badge = 'badge-red' if '🔥' in lvl else 'badge-amber'
         pick_rows += (
             f"<tr><td>{i}</td><td class='mono'>{r['order_book_id']}</td><td>{r['name']}</td>"
+            f"<td>{r.get('board', '—')}</td>"
             f"<td><span class='badge {badge}'>{lvl}</span></td>"
             f"<td>{r['score']:.3f}</td><td>{r['close']:.2f}</td>"
             f"<td>{r['dist_to_60d_high']*100:.1f}%</td><td>{r['vol_ratio']:.2f}</td>"
             f"<td>{r['ret_20']*100:.1f}%</td><td>{r['skew20']:.2f}</td>"
             f"<td>{r['amount_yi']:.2f}</td><td>{r['mcap_yi']:.0f}</td></tr>")
+
+    if 'board' in latest.columns and not latest.empty:
+        _bm = latest['board'].value_counts()
+        board_mix_text = ' / '.join(f'{k} {int(v)} 只' for k, v in _bm.items())
+    else:
+        board_mix_text = '—'
 
     # 参数敏感性表
     sens = pd.DataFrame(s['sensitivity'])
@@ -315,13 +322,13 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <tr><td>尾部风险</td><td>剔除暴涨暴跌「彩票股」</td><td>skew20 = -20 日收益偏度（权重 15%）</td><td>偏度越低越易出现暴涨透支，负偏度打分显著提升样本内外夏普</td></tr>
 <tr><td>不追高</td><td>排除高位接盘</td><td>20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%</td><td>抑制暴涨透支与触板买不进的标的</td></tr>
 <tr><td>资金强度</td><td>主力承接而非追高</td><td>quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）</td><td>识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号</td></tr>
-<tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM 高于池中位数；低 20 日波动；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤</td></tr>
+<tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM（账面市值比）参与综合打分（权重 14.2%）并用于共振分级；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）</td></tr>
 <tr><td>排除条件</td><td>排除 ST / 亏损 / 停牌 / 次新</td><td>非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板</td><td>基础风控（ST 用当前名称近似，见风险提示）</td></tr>
 </table>
 <h3>组合公式</h3>
 <div class="formula">Score = Σ(w_i × rank_z(factor_i))   [8 因子 / 6 维加权，见下表]
 入选 = (收盘 &gt; MA60) AND (MA20 &gt; MA60) AND (收盘 ≥ 0.92 × 60日最高)
-      AND (VCP收缩) AND (20日波动高于池中位数) AND (量比 &lt; 1.5)
+      AND (VCP收缩) AND (20日波动高于同板块中位数) AND (量比 &lt; 1.5)
       AND (20日涨幅 &lt; 35%) AND (20日最大日涨幅 &lt; 8.5%)
       AND 排除条件(ST/退市/次新/停牌/低价/低流动性/触板)
 排序 = Score 降序，取前 10 只等权；核心候选 &lt; 5 只则空仓</div>
@@ -374,8 +381,9 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <section>
 <h2 class="sec">四、最新交易日预测股票清单（{s['latest_date']} 收盘信号）</h2>
 <p>按主策略 V3.0（低波缩量突破准备 + 尾部风险过滤）筛选，共 <b>{len(latest)}</b> 只，按综合得分降序；<b>该清单为模型输出，非买卖建议</b>。</p>
+<p class="small">本期板块分布：{board_mix_text}。选股池覆盖沪深主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板（688、689），仅排除北交所。</p>
 <table>
-<tr><th>#</th><th>代码</th><th>名称</th><th>共振级别</th><th>综合分</th><th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th><th>负偏度</th><th>成交额(亿)</th><th>市值(亿)</th></tr>
+<tr><th>#</th><th>代码</th><th>名称</th><th>板块</th><th>共振级别</th><th>综合分</th><th>收盘价</th><th>距60日高点</th><th>量比</th><th>20日涨幅</th><th>负偏度</th><th>成交额(亿)</th><th>市值(亿)</th></tr>
 {pick_rows}
 </table>
 <p class="small">说明：清单为「低波 + 量能稳定 + 负偏度 + 高 BM + 贴近前高」组合在当前市场环境下的自然结果，可能存在行业/风格集中暴露，需结合自身风控使用。</p>
