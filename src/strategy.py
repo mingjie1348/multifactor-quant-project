@@ -1,5 +1,5 @@
 """
-A股低波缩量突破主策略（V3.1，唯一正式策略）
+A股低波缩量突破主策略（V3.2，唯一正式策略）
 ============================================
 仅保留经过样本内（2013~2023）定参、样本外（2024+）验证有效的因子与形态条件：
 
@@ -19,6 +19,17 @@ V3.1 权重机制（替代 V3.0 固定权重）：
       权重 = raw_w 归一化，单因子不超过 max_weight（主策略 25%，成长策略 15%）
   回看最近 window=36 个已到期观测且最少 min_periods=24 期；不足 24 期按等权预热；
   若某期全部 ICIR 非正则回落等权。权重每期重算，不使用任何未来信息。
+
+V3.2 财务质量硬过滤（按财报公告日 point-in-time 生效，替代未来函数式财务筛选）：
+  对每个调仓日 T，仅使用公告日 notice_date < T（公告后次一交易日起生效）的最新一期财报，
+  要求归母净利润 > 0（非亏损）且年化 ROE ≥ min_annualized_roe（默认 0，即 ROE 为正）；
+  年化 ROE = 报告期加权 ROE × 年化系数（Q1×4 / H1×2 / Q3×4/3 / 年报×1）；
+  若最近有效财报的报告期距 T 超过 max_report_age_days（默认 540 天）或从未披露财报，
+  视为不满足硬过滤（剔除）。主策略启用（可在 FIN_CFG 调整阈值，如 5%/7%）；成长策略
+  经同口径 PIT 对照验证会明显削弱样本内收益与风险调整表现，故暂不启用（GROWTH_FIN_CFG.enabled=False）。
+  财报数据来源：东方财富业绩报表 RPT_LICO_FN_CPD 的 NOTICE_DATE（公告日），
+  逐报告期写入 DuckDB financials 表；公告日严格早于信号日 T，杜绝未来信息。
+  注：财务数值为最新披露口径快照，历史修正稿可能带入轻微重述误差（见报告风险提示）。
 
 形态硬约束（vcp_squeeze 仅作形态约束，不参与打分）：
   中期趋势基底（close > MA60 且 MA20 > MA60）
@@ -107,6 +118,16 @@ FACTOR_GROUPS = {
 }
 FACTOR_NAMES = list(FACTOR_GROUPS)
 
+# 财务质量硬过滤（按财报公告日 point-in-time 生效）
+FIN_CFG = {
+    'enabled': True,             # 主策略启用硬过滤
+    'min_annualized_roe': 0.0,   # 年化 ROE 下限（小数；0 表示 ROE 为正）；可调高如 0.05 / 0.07
+    'max_report_age_days': 540,  # 最新有效财报报告期距信号日最大天数（约 18 个月）
+    'require_positive_profit': True,  # 归母净利润 > 0（非亏损）
+}
+# 成长策略：同一 PIT 规则经样本内外对照会显著削弱成长池表现（亏损/低 ROE 成长股贡献大），暂不启用
+GROWTH_FIN_CFG = {**FIN_CFG, 'enabled': False}
+
 # Walk-Forward 滚动权重配置（主策略）
 WF_CFG = {
     'method': 'icir',         # 因子权重 = 滚动 ICIR（mean(IC)/std(IC)）正部归一化
@@ -189,6 +210,87 @@ def load_panels(start='2012-01-01', end=None, db_path=None):
         return store.load_raw_panels(start=start, end=end)
     finally:
         store.close()
+
+
+def load_financials(db_path=None) -> pd.DataFrame:
+    """从 DuckDB 读取财报数据（financials 表）。"""
+    store = DataStore(db_path or DB_PATH)
+    try:
+        return store.load_financials()
+    finally:
+        store.close()
+
+
+def financial_quality_table(fin: pd.DataFrame, dates, cfg: dict | None = None,
+                            codes=None) -> pd.DataFrame:
+    """按财报公告日 point-in-time 生成财务质量硬过滤布尔表（行=日期，列=股票代码）。
+
+    规则（严格无前视）：
+      - 对日期 T，只考虑公告日 notice_date < T 的财报（公告日次一交易日起生效）；
+      - 取其中报告期 report_date 最新的一期（若同报告期有多条取最新公告日）；
+      - 要求归母净利润 > 0（非亏损），且年化 ROE ≥ min_annualized_roe；
+      - 年化系数：Q1×4、H1×2、Q3×4/3、年报×1；
+      - 若报告期距 T 超过 max_report_age_days 或从未有有效财报 → 不通过（False）。
+    注意：取最新报告期按 report_date 比较，而不是按 notice_date，避免补发/更正旧报告
+    覆盖更新报告期的异常情况；旧报告仅在更新报告生效前有效。
+    """
+    c = dict(FIN_CFG)
+    c.update(cfg or {})
+    min_roe = float(c.get('min_annualized_roe', 0.05))
+    max_age = int(c.get('max_report_age_days', 540))
+    req_profit = bool(c.get('require_positive_profit', True))
+    dts = pd.DatetimeIndex(sorted(pd.to_datetime(list(dates))))
+    if codes is not None:
+        all_codes = list(pd.Index(codes).astype(str))
+    elif fin is not None and len(fin):
+        all_codes = sorted(fin['order_book_id'].astype(str).unique())
+    else:
+        all_codes = []
+    if fin is None or len(fin) == 0 or len(dts) == 0 or not all_codes:
+        return pd.DataFrame(False, index=dts, columns=pd.Index(all_codes, dtype='object'))
+
+    f = fin.dropna(subset=['order_book_id', 'report_date', 'notice_date']).copy()
+    f['order_book_id'] = f['order_book_id'].astype(str)
+    if codes is not None:
+        f = f[f['order_book_id'].isin(set(all_codes))]
+    season = f['report_date'].dt.month.map({3: 4.0, 6: 2.0, 9: 4.0 / 3.0, 12: 1.0}).fillna(1.0)
+    f['roe_ann'] = pd.to_numeric(f['roe'], errors='coerce') * season / 100.0
+    f['nprofit'] = pd.to_numeric(f['net_profit'], errors='coerce')
+    ok = f['roe_ann'].notna() & (f['roe_ann'] >= min_roe)
+    if req_profit:
+        ok &= f['nprofit'].fillna(-np.inf) > 0
+    f['ok'] = ok.to_numpy()
+    f = f.sort_values(['order_book_id', 'report_date', 'notice_date'])
+    f = f.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
+
+    code_arr = np.asarray(all_codes, dtype=object)
+    col_map = {cde: j for j, cde in enumerate(code_arr)}
+    n_d, n_c = len(dts), len(all_codes)
+    mat = np.zeros((n_d, n_c), dtype=bool)
+    date_ns = dts.to_numpy(dtype='datetime64[ns]')
+    all_idx = np.arange(n_d)
+    for code, g in f.groupby('order_book_id', sort=False):
+        j = col_map.get(code)
+        if j is None:
+            continue
+        filled = np.zeros(n_d, dtype=bool)
+        reps = g['report_date'].to_numpy(dtype='datetime64[ns]')
+        notices = g['notice_date'].to_numpy(dtype='datetime64[ns]')
+        oks = g['ok'].to_numpy(dtype=bool)
+        # 按报告期从新到旧填充：较新报告先占用其生效后的全部日期，
+        # 较旧报告只填充更新报告尚未生效的空档 → 每天取「已公告的最新报告期」
+        for k in np.argsort(reps)[::-1]:
+            e = int(np.searchsorted(date_ns, notices[k], side='right'))
+            if e >= n_d:
+                continue
+            free = ~filled[e:]
+            if not free.any():
+                continue
+            idxs = all_idx[e:][free]
+            age_days = (date_ns[idxs] - reps[k]) / np.timedelta64(1, 'D')
+            mat[idxs, j] = bool(oks[k]) & (age_days <= max_age)
+            filled[e:] = True
+    return pd.DataFrame(mat, index=dts, columns=pd.Index(all_codes, dtype='object'))
 
 
 def cs_rank_z(df: pd.DataFrame) -> pd.DataFrame:
@@ -442,7 +544,8 @@ def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int, cols=None) -> p
     return pd.DataFrame(rows)
 
 
-def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, pool=None):
+def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, pool=None,
+                  quality=None):
     """
     生成选股清单（已按综合分排序）：
       main        : 主策略（趋势基底 + 贴近前高 + 波动收缩/不追高 + 价值 + Top10）
@@ -450,6 +553,8 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, p
       trend_base  : + 中期趋势基底（消融对照）
       near_high   : + 贴近 60 日高点（消融对照）
     pool: 可选的布尔 Series（index=全部代码），用于把股票池限制在指定板块（成长策略）。
+    quality: 可选的布尔 DataFrame（index=决策日期，columns=代码），按财报公告日
+             point-in-time 生效的财务质量硬过滤；未包含的代码视为不通过。
     """
     u = universe_at(date, raw, inst, cfg, u_cache=u_cache)
     if pool is not None:
@@ -485,6 +590,13 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, p
         mask &= cond_near
     if mode == 'main':
         mask &= cond_vcp & cond_no_chase
+    if quality is not None:
+        # 财务质量硬过滤作为最终排除项叠加，不改变形态/估值条件的池内中位数基准
+        fd = pd.Timestamp(date)
+        if fd in quality.index:
+            mask &= quality.loc[fd].reindex(mask.index).fillna(False).astype(bool)
+        else:
+            mask &= False
 
     s = comp.loc[date].where(u & mask).dropna()
     if len(s) < cfg['min_stocks']:

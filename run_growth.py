@@ -8,6 +8,9 @@
   - 形态条件：同主策略（趋势基底 + 贴近 60 日高点 + VCP 收缩 + 同板块波动中位数 + 不追高）；
   - 权重：在成长池内按 Walk-Forward 滚动 ICIR 逐期确定（回看 36 期、最少 24 期、单因子上限 15%、
           预热等权），替代 V1.0 固定权重；不使用未来数据；
+  - 财务质量硬过滤：复用主策略按公告日 point-in-time 的 ROE/非亏损硬过滤实现，但经成长池
+          样本内/外对照会显著削弱收益与风险调整表现（成长股中亏损/低 ROE 标的贡献大），
+          故 GROWTH_FIN_CFG.enabled=False（默认不启用；如需启用可单独打开并重跑验证）；
   - 持仓：综合分 Top 5 等权（成长池 alpha 更集中，Top5 明显优于 Top10）；
   - 择时：成长板块等权指数收盘 > 其 MA20 才开新仓，否则空仓（压制成长板块回撤）；
   - 交易：T 日收盘信号 → T+1 开盘买入 → 持有 10 日 → 开盘卖出，双边成本同主策略。
@@ -26,7 +29,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
-    START_EVAL, IS_END, OOS_START, CFG, GROWTH_CFG, GROWTH_WF_CFG, GROWTH_PREFIX,
+    START_EVAL, IS_END, OOS_START, CFG, GROWTH_CFG, GROWTH_WF_CFG, GROWTH_FIN_CFG, GROWTH_PREFIX,
     FACTOR_GROUPS, FACTOR_NAMES, load_panels, cs_rank_z,
     build_inst_info, universe_at, simulate, performance, yearly_returns, excess_stats,
     compute_factors, composite_score, evaluate_factors, select_stocks, board_of, growth_pool,
@@ -243,6 +246,14 @@ def run():
     }
     summary = {
         'strategy': '成长板块策略 V1.1（创业板 + 中小板 · Walk-Forward 权重）',
+        'financial_filter': {
+            'type': 'point_in_time_financial_quality',
+            'enabled': bool(GROWTH_FIN_CFG.get('enabled', False)),
+            'rule': (f'与主策略相同的公告日 PIT 规则（归母净利润 > 0 且年化 ROE ≥ '
+                     f'{GROWTH_FIN_CFG["min_annualized_roe"]:.0%}）'),
+            'note': ('已在成长池做过同口径 PIT 对照：启用后会明显削弱样本内收益与风险调整表现，'
+                     '样本外优势消失甚至转负，故默认不启用；如需启用可将 GROWTH_FIN_CFG.enabled 设为 True。'),
+        },
         'data_range': [str(dates[0].date()), str(dates[-1].date())],
         'n_dates': len(dates), 'n_rebalance': len(rebal_dates), 'cfg': cfg,
         'universe': {'prefix': list(GROWTH_PREFIX), 'codes': int(pool.sum()),

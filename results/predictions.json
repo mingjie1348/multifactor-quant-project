@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "generated_at": "2026-12-25 00:01 CST",
+  "generated_at": "2026-12-25 01:12 CST",
   "main": [
     {
       "order_book_id": "600928",
@@ -174,13 +174,13 @@
     "rebal_exposure": 0.9323529411764706
   },
   "metrics": {
-    "annual_return": 0.1619516126090501,
-    "sharpe": 0.8761613076702234,
-    "max_drawdown": -0.2640059118118835,
-    "oos_annual_return": 0.15546123919920296,
-    "oos_sharpe": 0.9060779289381453,
-    "oos_max_drawdown": -0.1438867490752863,
+    "annual_return": 0.15857297286233085,
+    "sharpe": 0.8593223755887726,
+    "max_drawdown": -0.28269859545869613,
+    "oos_annual_return": 0.1690495754011474,
+    "oos_sharpe": 0.9750302189228338,
+    "oos_max_drawdown": -0.13807437072459894,
     "bench_annual_return": 0.04195552851370832,
-    "excess_annual": 0.15423924305707426
+    "excess_annual": 0.15051845028459887
   }
 }

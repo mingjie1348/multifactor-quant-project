@@ -1,5 +1,6 @@
 """
-主策略（V3.1：Walk-Forward 滚动权重 + 急跌熔断择时）全量回测、因子检验与每日预测清单输出
+主策略（V3.2：Walk-Forward 滚动权重 + 财报公告日 PIT 财务质量硬过滤 + 急跌熔断择时）
+全量回测、因子检验与每日预测清单输出
 运行：python3 run_strategy.py   （或 python3 main.py）
 """
 from __future__ import annotations
@@ -15,10 +16,11 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
-    START_EVAL, IS_END, OOS_START, CFG, FACTOR_GROUPS, FACTOR_NAMES, WF_CFG,
-    load_panels, cs_rank_z, build_inst_info, universe_at, simulate, performance,
-    yearly_returns, excess_stats, compute_factors, composite_score, evaluate_factors,
-    select_stocks, board_of, timing_signal, factor_ic_table, walk_forward_weights,
+    START_EVAL, IS_END, OOS_START, CFG, FIN_CFG, FACTOR_GROUPS, FACTOR_NAMES, WF_CFG,
+    load_panels, load_financials, financial_quality_table, cs_rank_z, build_inst_info,
+    universe_at, simulate, performance, yearly_returns, excess_stats, compute_factors,
+    composite_score, evaluate_factors, select_stocks, board_of, timing_signal,
+    factor_ic_table, walk_forward_weights,
 )
 
 OUT_DIR = os.path.join(RESULTS_DIR, 'trend_breakout_v2')
@@ -71,6 +73,18 @@ def run():
     last = pd.Timestamp(dates[-1])
     rebal_dates = rebalance_schedule(dates, START_EVAL, cfg['freq'])
     decision_dates = sorted(set(list(rebal_dates) + [last]))
+    fin = load_financials()
+    fin_enabled = bool(FIN_CFG.get('enabled', True))
+    quality = None
+    if fin_enabled:
+        quality = financial_quality_table(fin, decision_dates, FIN_CFG,
+                                          codes=raw['close'].columns)
+        print(f'  财务质量硬过滤已启用：公告日 < T 生效，年化 ROE ≥ '
+              f'{FIN_CFG["min_annualized_roe"]:.0%} 且归母净利润 > 0，'
+              f'报告期最大年龄 {FIN_CFG["max_report_age_days"]} 天；'
+              f'最新交易日通过率 {float(quality.loc[last].mean()):.1%}（全代码口径）', flush=True)
+    else:
+        print('  财务质量硬过滤未启用（FIN_CFG.enabled=False）', flush=True)
     rb_is = [d for d in rebal_dates if d <= pd.Timestamp(IS_END)]
     rb_oos = [d for d in rebal_dates if d >= pd.Timestamp(OOS_START)]
     print(f'  {len(dates)} 交易日，{len(rebal_dates)} 调仓日（IS {len(rb_is)} / OOS {len(rb_oos)}），'
@@ -116,7 +130,8 @@ def run():
         for d in rebal_dates:
             if use_timing and not bool(timing_ok.get(d, False)):
                 continue
-            cand = select_stocks(d, raw, f, z, comp, inst, cfg, mode=sel_mode, u_cache=u_cache)
+            cand = select_stocks(d, raw, f, z, comp, inst, cfg, mode=sel_mode, u_cache=u_cache,
+                                 quality=quality)
             if len(cand) >= cfg['min_stocks']:
                 sigs[d] = list(cand.index)
         sims[mode] = simulate(sigs, raw, dates, cfg)
@@ -154,7 +169,8 @@ def run():
             for d in rb_is:
                 if not bool(timing_ok.get(d, False)):
                     continue
-                cand = select_stocks(d, raw, f, z, comp, inst, c, mode='main', u_cache=u_cache)
+                cand = select_stocks(d, raw, f, z, comp, inst, c, mode='main', u_cache=u_cache,
+                                     quality=quality)
                 if len(cand) >= c['min_stocks']:
                     sigs[d] = list(cand.index)
             s = simulate(sigs, raw, dates, c)
@@ -170,7 +186,8 @@ def run():
     last_trigger = float(timing_trigger.get(last, np.nan))
     last_ma = (float(timing_ma.get(last, np.nan)) if timing_ma is not None
                and pd.notna(timing_ma.get(last, np.nan)) else None)
-    latest = select_stocks(last, raw, f, z, comp, inst, cfg, mode='main', u_cache=u_cache)
+    latest = select_stocks(last, raw, f, z, comp, inst, cfg, mode='main', u_cache=u_cache,
+                           quality=quality)
     if latest.empty:
         latest = pd.DataFrame(columns=['score', 'board', 'close', 'dist_to_60d_high', 'vol_ratio',
                                        'ret_20', 'vcp_squeeze', 'skew20', 'amount_yi', 'mcap_yi',
@@ -189,6 +206,53 @@ def run():
     mix_total = sum(mix.values()) or 1
     board_mix = {k: {'n': v, 'share': round(v / mix_total, 4)} for k, v in sorted(mix.items(), key=lambda x: -x[1])}
     latest_board = {str(k): int(v) for k, v in latest['board'].value_counts().items()} if not latest.empty else {}
+
+    # 财务质量硬过滤规则与覆盖率统计（按公告日 PIT）
+    fin_rule = (
+        f'调仓日 T 仅使用公告日 notice_date < T（公告次一交易日起生效）的最新报告期财报：'
+        f'归母净利润 > 0，且年化 ROE（Q1×4 / H1×2 / Q3×4/3 / 年报×1）'
+        f'≥ {FIN_CFG["min_annualized_roe"]:.0%}；报告期距 T ≤ '
+        f'{int(FIN_CFG["max_report_age_days"])} 天，否则剔除。'
+    )
+    financial_summary = {
+        'type': 'point_in_time_financial_quality',
+        'enabled': fin_enabled,
+        'effective': 'notice_date < signal_date（公告日次一交易日起生效）',
+        'roe_metric': '加权 ROE 按报告期年化（Q1×4 / H1×2 / Q3×4/3 / 年报×1）',
+        'min_annualized_roe': float(FIN_CFG['min_annualized_roe']),
+        'max_report_age_days': int(FIN_CFG['max_report_age_days']),
+        'require_positive_profit': bool(FIN_CFG.get('require_positive_profit', True)),
+        'rule': fin_rule,
+        'note': ('最新披露口径快照（东方财富 RPT_LICO_FN_CPD / NOTICE_DATE）；'
+                 '历史修正稿未单独留存，重述可能带来轻微误差；'
+                 '默认门槛为 ROE 为正 + 非亏损，更高阈值（如 5%/7%）会显著改变样本内外表现。'),
+        'financials_rows': int(len(fin)),
+        'financials_codes': int(fin['order_book_id'].nunique()) if len(fin) else 0,
+        'financials_last_period': (str(fin.loc[fin['notice_date'] < last, 'report_date'].max().date())
+                                   if len(fin) and (fin['notice_date'] < last).any() else None),
+        'latest_base_universe': None, 'latest_quality_pass': None,
+        'latest_pass_rate': None, 'rebal_avg_pass_rate': None,
+    }
+    if quality is not None:
+        base_last = universe_at(last, raw, inst, cfg, u_cache=u_cache)
+        q_last = quality.loc[last].reindex(base_last.index).fillna(False).astype(bool)
+        pass_last = base_last & q_last
+        shares = []
+        for d in rebal_dates:
+            b = universe_at(d, raw, inst, cfg, u_cache=u_cache)
+            qd = quality.loc[d].reindex(b.index).fillna(False).astype(bool)
+            shares.append(float((b & qd).sum()) / max(int(b.sum()), 1))
+        financial_summary.update({
+            'latest_base_universe': int(base_last.sum()),
+            'latest_quality_pass': int(pass_last.sum()),
+            'latest_pass_rate': round(float(pass_last.sum()) / max(int(base_last.sum()), 1), 4),
+            'rebal_avg_pass_rate': round(float(np.mean(shares)), 4) if shares else None,
+            'latest_excluded': int((base_last & ~q_last).sum()),
+        })
+        print(f'  财务硬过滤：最新交易日可交易池 {financial_summary["latest_base_universe"]} 只，'
+              f'通过 {financial_summary["latest_quality_pass"]} 只'
+              f'（{financial_summary["latest_pass_rate"]:.1%}），'
+              f'调仓日平均通过率 {financial_summary["rebal_avg_pass_rate"]:.1%}', flush=True)
 
     nav_df = pd.DataFrame({'bench': bench_nav})
     for mode in MODES:
@@ -238,6 +302,7 @@ def run():
     summary = {
         'data_range': [str(dates[0].date()), str(dates[-1].date())],
         'n_dates': len(dates), 'n_rebalance': len(rebal_dates), 'cfg': cfg,
+        'financial_filter': financial_summary,
         'timing': timing_summary,
         'weighting': weighting,
         'factor_groups': factor_meta,

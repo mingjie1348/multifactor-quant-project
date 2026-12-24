@@ -13,6 +13,7 @@ DuckDB 存储层（项目的唯一规范化数据存储）
    - ``factor_panel``      预处理后的因子长表：(trade_date, order_book_id) → 各因子列
    - ``factor_meta``       因子元信息（方向、依赖、参数、数据版本）
    - ``st_flags``          （可选）历史 ST 标记：仅存被标记为 ST 的记录
+   - ``financials``        财报财务质量长表：(order_book_id, report_date, notice_date) → ROE / 归母净利润等
    - ``meta``              数据库元信息（schema 版本、各数据集更新时间、来源）
 3. **读写解耦**：对上层提供与原来"宽表 DataFrame（index=交易日，columns=股票代码）"
    完全一致的读取接口（``load_raw_panels`` / ``load_factors``），因子计算、检验、
@@ -33,6 +34,8 @@ DuckDB 存储层（项目的唯一规范化数据存储）
     factor_panel(trade_date, order_book_id, <每个因子一列 DOUBLE>)  -- 预处理后、方向调整前
     factor_meta(factor PK, is_negative, data_deps, params, n_rows, source_version, updated_at)
     st_flags(trade_date, order_book_id)
+    financials(order_book_id, report_date, notice_date, roe, net_profit,
+               eps, revenue, update_date, source) -- 按公告日 point-in-time 生效
     meta(key PK, value)
 
 增量更新
@@ -91,7 +94,7 @@ DATE_CHUNK = 250
 
 # 所有表
 TABLES = ('instruments', 'industry_history', 'calendar', 'bars', 'adjust_scale',
-          'factor_panel', 'factor_meta', 'st_flags', 'meta')
+          'factor_panel', 'factor_meta', 'st_flags', 'financials', 'meta')
 
 # 受复权归一化系数影响的字段（load_raw_panels 读取时除以 adjust_scale.scale）
 ADJUSTED_FIELDS = ('open', 'high', 'low', 'close')
@@ -172,12 +175,27 @@ _DDL = [
         order_book_id  VARCHAR
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS financials (
+        order_book_id  VARCHAR,
+        report_date    DATE,
+        notice_date    DATE,
+        roe            DOUBLE,
+        net_profit     DOUBLE,
+        eps            DOUBLE,
+        revenue        DOUBLE,
+        update_date    DATE,
+        source         VARCHAR
+    )
+    """,
 ]
 
 # 索引：按股票查询（单股时间序列、按代码筛选）时避免全表扫描
 _INDEXES = [
     ('idx_bars_code_date', 'bars', 'order_book_id, trade_date'),
     ('idx_factor_code_date', 'factor_panel', 'order_book_id, trade_date'),
+    ('idx_fin_code_date', 'financials', 'order_book_id, report_date'),
+    ('idx_fin_notice', 'financials', 'notice_date'),
 ]
 
 
@@ -417,6 +435,90 @@ class DataStore:
         df['order_book_id'] = df['order_book_id'].astype(str)
         df['start_date'] = pd.to_datetime(df['start_date'], errors='coerce').astype('datetime64[ns]')
         return df
+
+    # ------------------------------------------------------------------
+    # 财务质量数据：financials（按财报公告日 point-in-time 生效）
+    # ------------------------------------------------------------------
+    def save_financials(self, df: pd.DataFrame, replace_all: bool = False) -> int:
+        """写入/刷新财报财务数据。
+
+        replace_all=True 时整体替换（首次全量）；否则仅替换 df 中出现的报告期
+        （按 report_date 删除旧行后写入，用于每日刷新最近报告期），事务内完成。
+        """
+        cols = ['order_book_id', 'report_date', 'notice_date', 'roe', 'net_profit',
+                'eps', 'revenue', 'update_date', 'source']
+        con = self.connect()
+        self.init_schema()
+        if df is None or len(df) == 0:
+            return 0
+        out = pd.DataFrame({
+            'order_book_id': df['order_book_id'].astype(str).str.strip().str.zfill(6),
+            'report_date': pd.to_datetime(df['report_date'], errors='coerce'),
+            'notice_date': pd.to_datetime(df['notice_date'], errors='coerce'),
+            'roe': pd.to_numeric(df.get('roe'), errors='coerce'),
+            'net_profit': pd.to_numeric(df.get('net_profit'), errors='coerce'),
+            'eps': pd.to_numeric(df.get('eps'), errors='coerce'),
+            'revenue': pd.to_numeric(df.get('revenue'), errors='coerce'),
+            'update_date': pd.to_datetime(df.get('update_date'), errors='coerce'),
+            'source': df.get('source', pd.Series(['eastmoney_yjbb'] * len(df))).fillna('eastmoney_yjbb').astype(str),
+        })
+        out = out.dropna(subset=['order_book_id', 'report_date', 'notice_date'])
+        out = out.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
+        if out.empty:
+            return 0
+        sel = (
+            'SELECT CAST(order_book_id AS VARCHAR) AS order_book_id, '
+            'CAST(report_date AS DATE) AS report_date, '
+            'CAST(notice_date AS DATE) AS notice_date, '
+            'CAST(roe AS DOUBLE) AS roe, CAST(net_profit AS DOUBLE) AS net_profit, '
+            'CAST(eps AS DOUBLE) AS eps, CAST(revenue AS DOUBLE) AS revenue, '
+            'CAST(update_date AS DATE) AS update_date, CAST(source AS VARCHAR) AS source '
+            'FROM _fin'
+        )
+        con.register('_fin', out)
+        try:
+            if replace_all:
+                self._replace_from_select(con, 'financials', sel)
+            else:
+                con.execute('BEGIN TRANSACTION')
+                try:
+                    con.execute(
+                        'DELETE FROM financials WHERE report_date IN '
+                        '(SELECT DISTINCT report_date FROM _fin)')
+                    con.execute(f'INSERT INTO financials {sel}')
+                    con.execute('COMMIT')
+                except Exception:
+                    con.execute('ROLLBACK')
+                    raise
+        finally:
+            con.unregister('_fin')
+        con.execute('CREATE INDEX IF NOT EXISTS idx_fin_code_date '
+                    'ON financials (order_book_id, report_date)')
+        con.execute('CREATE INDEX IF NOT EXISTS idx_fin_notice '
+                    'ON financials (notice_date)')
+        meta = {
+            'financials_updated_at': _now_str(),
+            'financials_rows': int(con.execute('SELECT count(*) FROM financials').fetchone()[0]),
+            'financials_last_period': str(out['report_date'].max().date()),
+        }
+        self._set_meta(con, meta)
+        return len(out)
+
+    def load_financials(self) -> pd.DataFrame:
+        """读取全部财报数据（缺失表时返回空表）。"""
+        cols = ['order_book_id', 'report_date', 'notice_date', 'roe', 'net_profit',
+                'eps', 'revenue', 'update_date', 'source']
+        con = self.connect()
+        if not self.has_table('financials', con):
+            return pd.DataFrame(columns=cols)
+        df = con.execute('SELECT * FROM financials ORDER BY order_book_id, report_date').df()
+        df['order_book_id'] = df['order_book_id'].astype(str)
+        for c in ('report_date', 'notice_date', 'update_date'):
+            df[c] = pd.to_datetime(df[c], errors='coerce').astype('datetime64[ns]')
+        for c in ('roe', 'net_profit', 'eps', 'revenue'):
+            df[c] = pd.to_numeric(df[c], errors='coerce').astype(float)
+        df['source'] = df['source'].astype(str)
+        return df[cols]
 
     # ------------------------------------------------------------------
     # 原始面板：bars

@@ -1,5 +1,11 @@
 {
   "strategy": "成长板块策略 V1.1（创业板 + 中小板 · Walk-Forward 权重）",
+  "financial_filter": {
+    "type": "point_in_time_financial_quality",
+    "enabled": false,
+    "rule": "与主策略相同的公告日 PIT 规则（归母净利润 > 0 且年化 ROE ≥ 0%）",
+    "note": "已在成长池做过同口径 PIT 对照：启用后会明显削弱样本内收益与风险调整表现，样本外优势消失甚至转负，故默认不启用；如需启用可将 GROWTH_FIN_CFG.enabled 设为 True。"
+  },
   "data_range": [
     "2012-01-04",
     "2026-12-23"

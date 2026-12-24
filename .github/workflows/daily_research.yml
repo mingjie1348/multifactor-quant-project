@@ -1,6 +1,6 @@
 name: 每日全自动研究 & Pages 发布
 
-# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情增量更新（首次全量）
+# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情 + 财报增量更新（首次全量）
 # → 主策略因子检验/回测 → 生成 HTML 研报与预测 JSON → 构建并发布 GitHub Pages。
 # 优化要点：
 # 1. 缓存 data/market.duckdb 与 data/cache（分块断点续传），中断后重跑不从头下载；
@@ -71,6 +71,7 @@ jobs:
           key: quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
             quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-
+            quant-data-${{ runner.os }}-
 
       - name: 清理遗留因子表（factor_panel / factor_meta）
         run: |
@@ -86,7 +87,7 @@ jobs:
           store.close()
           PY
 
-      - name: 更新行情（首次全量 / 后续增量）
+      - name: 更新行情与财报（首次全量 / 后续增量）
         env:
           FULL_REBUILD: ${{ inputs.full_rebuild }}
           END_DATE: ${{ inputs.end_date }}
@@ -186,6 +187,16 @@ jobs:
           test -s site/results/growth_board/wf_weights.csv
           test -s site/results/predictions.json
           test -s site/results/growth_predictions.json
+          python - <<'PY'
+          import json
+          s = json.load(open('site/results/trend_breakout_v2/summary.json', encoding='utf-8'))
+          fin = s.get('financial_filter') or {}
+          assert fin.get('enabled') is True, 'main strategy PIT financial filter must be enabled'
+          assert fin.get('latest_pass_rate') is not None, 'missing financial pass-rate stats'
+          g = json.load(open('site/results/growth_board/summary.json', encoding='utf-8'))
+          assert 'financial_filter' in g, 'missing growth financial_filter note'
+          print('FIN_FILTER_CHECK_OK', fin.get('latest_pass_rate'), fin.get('rebal_avg_pass_rate'))
+          PY
           test -f site/.nojekyll
           echo "SITE_SIZE=$(du -sh site | cut -f1)"
 

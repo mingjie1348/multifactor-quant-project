@@ -8,8 +8,10 @@
    - 股票列表（含已退市）：上交所 / 深交所 / 北交所官网列表（AKShare）
    - 交易日历：新浪财经（AKShare calendar_trade_date_hist_sina）
    - 退市股流通股本兜底：腾讯证券日线（AKShare stock_zh_a_hist_tx，用 成交量 / 换手率 推算）
+   - 财报财务质量：东方财富业绩报表（RPT_LICO_FN_CPD），按报告期批量拉取 归母净利润 /
+     加权 ROE / 公告日 NOTICE_DATE，满足按公告日 point-in-time 生效的硬过滤需求
 2. 对齐所有面板数据的列（股票代码）和行（交易日期）
-3. 写入 DuckDB 数据库（src/storage.py：bars / instruments / industry_history 表），
+3. 写入 DuckDB 数据库（src/storage.py：bars / instruments / industry_history / financials 表），
    分块下载缓存保留在 data/cache/ 下（支持断点续传）
 4. 增量更新：``update_market_data`` 仅下载库内最后交易日之后的窗口行情（新上市股票下载全量），
    复权基准变化通过 adjust_scale 记录、不重写历史行，详见函数说明
@@ -543,6 +545,9 @@ def download_and_save_all_data(start_date=START_DATE, end_date=END_DATE, db_path
     store.save_raw_panels(panels, source='akshare')
     store.close()
 
+    # 7) 财报财务质量（按公告日 point-in-time 生效）
+    update_financial_data(end_date=end_date, db_path=db_path)
+
     print('全部数据下载、对齐、入库完成！')
     return db_path
 
@@ -1021,6 +1026,179 @@ def update_market_data(end_date=None, db_path=DB_PATH, max_existing=None, max_ne
                   f"（{info['new_start']} ~ {info['new_end']}），"
                   f"入库 {stats['rows_inserted']:,} 行，新上市 {len(new_ids)} 只，"
                   f"复权基准变化 {len(adjusted_codes)} 只")
+        return info
+    finally:
+        store.close()
+
+
+# ---------------------------------------------------------------------------
+# 财报财务质量（东方财富业绩报表 RPT_LICO_FN_CPD，含公告日 NOTICE_DATE）
+# ---------------------------------------------------------------------------
+FIN_API_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get'
+FIN_REPORT_NAME = 'RPT_LICO_FN_CPD'
+FIN_COLUMNS = ('SECURITY_CODE,REPORTDATE,NOTICE_DATE,WEIGHTAVG_ROE,'
+               'PARENT_NETPROFIT,BASIC_EPS,TOTAL_OPERATE_INCOME,UPDATE_DATE')
+FIN_START_PERIOD = '2010-03-31'
+FIN_PAGE_SIZE = 500
+FIN_WORKERS = int(os.environ.get('FIN_WORKERS', '8'))
+FIN_REFRESH_PERIODS = 4   # 每次增量刷新最近 4 个报告期（约 1 年），捕获新披露与修订
+
+
+def _quarter_ends(start, end) -> list[pd.Timestamp]:
+    """返回 [start, end] 区间内全部季末日期（03-31 / 06-30 / 09-30 / 12-31）。"""
+    start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
+    y, q = start.year, (start.month - 1) // 3 + 1
+    out = []
+    while True:
+        m = q * 3
+        ts = pd.Timestamp(year=y, month=m, day=1) + pd.offsets.MonthEnd(0)
+        if ts > end:
+            break
+        if ts >= start:
+            out.append(ts.normalize())
+        q += 1
+        if q > 4:
+            q, y = 1, y + 1
+    return out
+
+
+def _fin_request(params: dict) -> dict:
+    """请求单页东方财富业绩报表（带超时与重试）。"""
+    import requests
+    last_err = None
+    for i in range(RETRY_TIMES):
+        try:
+            r = requests.get(FIN_API_URL, params=params, timeout=(10, 45))
+            r.raise_for_status()
+            return r.json()
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            time.sleep(RETRY_WAIT * (2 ** i) + random.random() * 0.5)
+    raise last_err
+
+
+def _fetch_financial_period(period, workers=FIN_WORKERS) -> pd.DataFrame:
+    """拉取单个报告期的全部业绩报表记录（并发分页）。"""
+    from concurrent.futures import ThreadPoolExecutor
+    ds = pd.Timestamp(period).strftime('%Y-%m-%d')
+    base = {
+        'sortColumns': 'NOTICE_DATE,SECURITY_CODE',
+        'sortTypes': '1,1',
+        'pageSize': str(FIN_PAGE_SIZE),
+        'reportName': FIN_REPORT_NAME,
+        'columns': FIN_COLUMNS,
+        'filter': f"(REPORTDATE='{ds}')",
+    }
+    params = dict(base, pageNumber='1')
+    j = _fin_request(params)
+    res = j.get('result') or {}
+    rows = res.get('data') or []
+    pages = int(res.get('pages') or 0)
+    if pages > 1 and rows:
+        def fetch_page(p):
+            jj = _fin_request(dict(base, pageNumber=str(p)))
+            return (jj.get('result') or {}).get('data') or []
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, pages - 1))) as ex:
+            for part in ex.map(fetch_page, range(2, pages + 1)):
+                rows.extend(part)
+    expected = int(res.get('count') or len(rows))
+    if len(rows) < expected:
+        raise RuntimeError(f'报告期 {ds} 财报拉取不完整：期望 {expected} 条，实际 {len(rows)} 条')
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows)
+    needed = ['SECURITY_CODE', 'REPORTDATE', 'NOTICE_DATE', 'WEIGHTAVG_ROE',
+              'PARENT_NETPROFIT', 'BASIC_EPS', 'TOTAL_OPERATE_INCOME', 'UPDATE_DATE']
+    for c in needed:
+        if c not in df.columns:
+            df[c] = np.nan
+    out = pd.DataFrame({
+        'order_book_id': df['SECURITY_CODE'].astype(str).str.strip().str.zfill(6),
+        'report_date': pd.to_datetime(df['REPORTDATE'], errors='coerce'),
+        'notice_date': pd.to_datetime(df['NOTICE_DATE'], errors='coerce'),
+        'roe': pd.to_numeric(df['WEIGHTAVG_ROE'], errors='coerce'),
+        'net_profit': pd.to_numeric(df['PARENT_NETPROFIT'], errors='coerce'),
+        'eps': pd.to_numeric(df['BASIC_EPS'], errors='coerce'),
+        'revenue': pd.to_numeric(df['TOTAL_OPERATE_INCOME'], errors='coerce'),
+        'update_date': pd.to_datetime(df['UPDATE_DATE'], errors='coerce'),
+        'source': 'eastmoney_yjbb',
+    })
+    # 只保留沪深 A 股（与策略股票池前缀一致），
+    # 注意绝不能用 AKShare 的「最新公告日期」(实为 UPDATE_DATE)，必须用 NOTICE_DATE。
+    a_prefix = ('000', '001', '002', '003', '300', '301', '302',
+                '600', '601', '603', '605', '688', '689')
+    out = out[out['order_book_id'].str.startswith(a_prefix)]
+    out = out.dropna(subset=['report_date', 'notice_date'])
+    out = out.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
+    return out.reset_index(drop=True)
+
+
+def fetch_financial_reports(periods, workers=FIN_WORKERS, verbose=True) -> pd.DataFrame:
+    """拉取指定报告期列表的财报数据并合并。"""
+    frames = []
+    for i, p in enumerate(periods, 1):
+        df = _fetch_financial_period(p, workers=workers)
+        if verbose:
+            print(f'  财报 {pd.Timestamp(p).date()}：{len(df)} 条'
+                  f'（{i}/{len(periods)}）', flush=True)
+        if len(df):
+            frames.append(df)
+    if not frames:
+        return pd.DataFrame(columns=['order_book_id', 'report_date', 'notice_date', 'roe',
+                                     'net_profit', 'eps', 'revenue', 'update_date', 'source'])
+    out = pd.concat(frames, ignore_index=True)
+    out = out.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
+    return out.sort_values(['order_book_id', 'report_date']).reset_index(drop=True)
+
+
+def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=True) -> dict:
+    """增量更新财报财务质量数据（financials 表）。
+
+    - 首次（表为空）：拉取 2010-03-31 至目标季末的全部报告期；
+    - 后续：只拉取缺失报告期 + 最近 FIN_REFRESH_PERIODS 个报告期（刷新新披露/修订）；
+    - 按 (order_book_id, report_date) 去重，写入时仅替换涉及报告期，事务内原子完成。
+    """
+    workers = int(workers or FIN_WORKERS)
+    end_ts = (pd.Timestamp(end_date).normalize() if end_date is not None
+              else pd.Timestamp.today().normalize())
+    target_periods = _quarter_ends(FIN_START_PERIOD, end_ts)
+    if not target_periods:
+        return {'updated': False, 'reason': 'no_period_before_end_date'}
+    store = DataStore(db_path)
+    try:
+        store.init_schema()
+        con = store.connect()
+        existing = [pd.Timestamp(x[0]) for x in con.execute(
+            'SELECT DISTINCT report_date FROM financials ORDER BY report_date').fetchall()
+            if x[0] is not None]
+        full = len(existing) == 0
+        if full:
+            periods = target_periods
+        else:
+            have = set(pd.Timestamp(x).normalize() for x in existing)
+            missing = [p for p in target_periods if p.normalize() not in have]
+            periods = sorted(set(missing + target_periods[-FIN_REFRESH_PERIODS:]))
+        if verbose:
+            mode = '全量' if full else '增量'
+            print(f'财报数据更新（{mode}）：目标 {target_periods[-1].date()}，'
+                  f'本次拉取 {len(periods)} 个报告期', flush=True)
+        df = fetch_financial_reports(periods, workers=workers, verbose=verbose)
+        if df.empty:
+            if full:
+                raise RuntimeError('未获取到任何财报数据（请检查东方财富接口或网络）')
+            if verbose:
+                print('  未获取到财报数据，保持现有表不变。')
+            return {'updated': False, 'periods': 0, 'rows': 0}
+        n = store.save_financials(df, replace_all=full)
+        con = store.connect()
+        total = int(con.execute('SELECT count(*) FROM financials').fetchone()[0])
+        last_period = con.execute('SELECT max(report_date) FROM financials').fetchone()[0]
+        info = {'updated': True, 'mode': 'full' if full else 'incremental',
+                'periods': len(periods), 'rows_written': int(n), 'rows_total': total,
+                'last_period': str(last_period)}
+        if verbose:
+            print(f"财报数据更新完成：写入 {n:,} 条，表内合计 {total:,} 条，"
+                  f"最新报告期 {last_period}", flush=True)
         return info
     finally:
         store.close()

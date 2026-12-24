@@ -42,4 +42,14 @@ jobs:
           test -f /tmp/pages-check/.nojekyll
           grep -q "主策略风控择时" /tmp/pages-check/index.html
           ! grep -q "__ALERT_BANNER__" /tmp/pages-check/index.html
+          python - <<'PY'
+          import json
+          s = json.load(open('/tmp/pages-check/results/trend_breakout_v2/summary.json', encoding='utf-8'))
+          fin = s.get('financial_filter') or {}
+          assert fin.get('type') == 'point_in_time_financial_quality'
+          assert fin.get('latest_pass_rate') is not None
+          g = json.load(open('/tmp/pages-check/results/growth_board/summary.json', encoding='utf-8'))
+          assert 'financial_filter' in g
+          print('CI_FIN_CHECK_OK')
+          PY
           echo "CI_OK $(du -sh /tmp/pages-check | cut -f1)"
