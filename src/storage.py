@@ -488,7 +488,6 @@ class DataStore:
             'CAST(update_date AS DATE) AS update_date, CAST(source AS VARCHAR) AS source '
             'FROM _fin'
         )
-        print('  [diag] financials out dtypes:/x27, out.dtypes.to_dict(), flush=True)
         con.register('_fin', out)
         try:
             if replace_all:
@@ -501,7 +500,12 @@ class DataStore:
                     con.execute(
                         'DELETE FROM financials WHERE report_date IN '
                         '(SELECT DISTINCT report_date FROM _fin)')
-                    con.execute(f'INSERT INTO financials {sel}')
+                    # 显式列名：旧缓存库经 ALTER TABLE 追加扩展列后，列顺序与新 DDL 不同，
+                    # 按位置 INSERT 会把 eps(DOUBLE) 写入 update_date(DATE) 导致转换失败。
+                    con.execute('INSERT INTO financials ('
+                                'order_book_id, report_date, notice_date, roe, net_profit, '
+                                'deduct_net_profit, operate_cashflow, eps, revenue, '
+                                'update_date, source) ' + sel)
                     con.execute('COMMIT')
                 except Exception:
                     con.execute('ROLLBACK')
