@@ -17,7 +17,7 @@ from make_trend_report import REPORT_CSS
 from make_wf_monitor_report import svg_line, svg_bars, table
 
 OUT = os.path.join(RESULTS_DIR, 'wf_monitor_longterm')
-RED, PINE, OCHRE, GREY, BLUE = '#B53227', '#1F6B52', '#8A641C', '#9A927E', '#2c5cc5'
+RED, PINE, OCHRE, GREY, INK2 = '#B53227', '#1F6B52', '#8A641C', '#B8AF99', '#4B473D'
 YEARS = list(range(2013, 2027))
 REGIMES = [('R13_15', '2013–15'), ('R16_19', '2016–19'),
            ('R20_23', '2020–23'), ('R24_26', '2024–26')]
@@ -47,6 +47,15 @@ def esc(s):
 
 def row_of(rows, key):
     return next((r for r in rows if r['key'] == key), None)
+
+
+def theme_svg(svg):
+    """把复用的旧监控 SVG 配色映射到账簿晨报主题。"""
+    return (svg.replace('background:#fff', 'background:#FAF7ED')
+               .replace('#e8ecf2', '#E4DDCB')
+               .replace('#b9c2d0', '#B8AF99')
+               .replace('#7c8799', '#6B6555')
+               .replace('#40506b', '#4B473D'))
 
 
 def win_str(r, field, base_key):
@@ -124,11 +133,11 @@ def main():
          for r in joint_top])
 
     # 制度块与前后半样本一致性
-    regime_svg = svg_bars(
+    regime_svg = theme_svg(svg_bars(
         [lbl for _, lbl in REGIMES],
         [('主策略基线', RED, [m0.get(f'{k}_ex', np.nan) for k, _ in REGIMES]),
          ('成长基线', PINE, [g0.get(f'{k}_ex', np.nan) for k, _ in REGIMES])],
-        width=680, height=260)
+        width=680, height=260))
     consistency_table = table(
         ['分段', '主策略年化', '主策略超额(vs等权)', '主策略夏普', '成长年化', '成长超额(vs等权)', '成长夏普'],
         [{'分段': name, '主策略年化': pct(m0.get(f'{k}_ann')),
@@ -142,27 +151,27 @@ def main():
                                    ('ICIR_15_26', '有效 ICIR 段 2015–26')]])
 
     # 14 年度超额条形图（主策略基线）
-    year_svg = svg_bars([str(y)[2:] for y in YEARS],
+    year_svg = theme_svg(svg_bars([str(y)[2:] for y in YEARS],
                         [('主策略年度超额', RED, [m0.get(f'EX{y}', np.nan) for y in YEARS])],
-                        width=1120, height=250)
+                        width=1120, height=250))
 
     # 3 年滚动曲线
     nav_dates = list(m_roll.index)
     roll_series = [
         ('主基线 W36/C0.25/S0', RED, m_roll[mb].to_numpy(dtype=float), None),
         ('长窗口 W96/C0.25/S0', OCHRE, m_roll['W96_C0.250_S0.00'].to_numpy(dtype=float), None),
-        ('超长窗口 W144/C0.25/S0', BLUE, m_roll['W144_C0.250_S0.00'].to_numpy(dtype=float), '6,3'),
+        ('超长窗口 W144/C0.25/S0', INK2, m_roll['W144_C0.250_S0.00'].to_numpy(dtype=float), '6,3'),
         ('强收缩 S0.50', PINE, m_roll['W36_C0.250_S0.50'].to_numpy(dtype=float), '3,3'),
     ]
     roll_series = [(a, b, c, d) for a, b, c, d in roll_series if np.isfinite(c).any()]
-    roll_svg = svg_line(nav_dates, roll_series, width=1120, height=290, pct_y=True)
+    roll_svg = theme_svg(svg_line(nav_dates, roll_series, width=1120, height=290, pct_y=True))
 
     nav_series = [
         ('主策略基线', RED, m_nav[mb].to_numpy(dtype=float), None),
         ('等权基准', GREY, m_nav['bench'].to_numpy(dtype=float), None),
         ('在线自适应选参', PINE, m_nav['adaptive'].to_numpy(dtype=float), '5,3'),
     ]
-    nav_svg = svg_line(list(m_nav.index), nav_series, width=1120, height=280, pct_y=False)
+    nav_svg = theme_svg(svg_line(list(m_nav.index), nav_series, width=1120, height=280, pct_y=False))
 
     # 成长策略参数扫描摘要
     g_win = sorted([r for r in GR if r['tag'] == 'scan_window'], key=lambda r: r['window'])
@@ -206,25 +215,20 @@ def main():
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Walk-Forward 三参数 · 更长期滚动样本外监控</title>
-{REPORT_CSS}
+<style>{REPORT_CSS}</style>
 <style>
-.topbar{{position:sticky;top:0;z-index:40;background:rgba(243,239,227,.96);backdrop-filter:blur(6px);
-border-bottom:1px solid var(--rule);padding:8px var(--gutter);font-size:12px}}
-.topbar .nav{{max-width:1180px;margin:0 auto;display:flex;gap:14px;align-items:center;overflow-x:auto;white-space:nowrap}}
-.topbar a{{text-decoration:none;color:var(--ink-2);padding:3px 0;border-bottom:1px solid transparent}}
-.topbar a:hover{{color:var(--vermilion);border-bottom-color:var(--vermilion)}}
-.topbar .brand{{font-family:var(--serif);font-weight:700;color:var(--ink);letter-spacing:.08em;margin-right:8px}}
-.chartbox{{background:var(--paper-2);border:1px solid var(--rule-soft);padding:8px;margin:12px 0;overflow-x:auto}}
-footer{{border-top:1.5px solid var(--ink);font-size:11.5px;color:var(--ink-3);padding-top:12px;margin-top:22px;line-height:1.8}}
-@media(max-width:620px){{.kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+.chartbox{{background:var(--paper-2);border:1px solid var(--rule-soft);padding:10px;margin:12px 0;overflow-x:auto}}
+.chartbox svg{{display:block;max-width:100%;height:auto;margin:0 auto}}
+.kpi .l{{line-height:1.5}}
 </style></head><body>
-<div class="topbar"><div class="nav">
-<span class="brand">量衡 QUANT LEDGER</span>
-<a href="../index.html">预测总览</a>
-<a href="../results/wf_monitor/report.html">原 WF 监控</a>
-<a href="#s1">口径</a><a href="#s2">窗口</a><a href="#s3">上限与收缩</a>
-<a href="#s4">制度块</a><a href="#s5">成长对照</a><a href="#s6">调参检验</a>
-</div></div>
+<div class="topbar"><div class="topbar-in">
+<a class="brand" href="../../index.html">← 返回预测总览</a>
+<div class="navlinks">
+<a class="nv" href="../wf_monitor/report.html">原 WF 监控</a>
+<a class="nv" href="#s1">01 口径</a><a class="nv" href="#s2">02 窗口</a><a class="nv" href="#s3">03 上限与收缩</a>
+<a class="nv" href="#s4">04 制度块</a><a class="nv" href="#s5">05 成长对照</a><a class="nv" href="#s6">06 调参检验</a>
+<a class="nv" href="#s7">07 风险</a>
+</div></div></div>
 <div class="wrap">
 <header>
 <div class="hd-kicker">量衡 QUANT LEDGER · 参数稳定性专题</div>
@@ -285,7 +289,7 @@ W120 / W144 为 {pct(row_of(MR,'W120_C0.250_S0.00')['annual_return'])} /
 {pct(row_of(MR,'W144_C0.250_S0.00')['annual_return'])}（t 分别为
 {num(row_of(MR,'W120_C0.250_S0.00')['t_nw10'],2,True)} / {num(row_of(MR,'W144_C0.250_S0.00')['t_nw10'],2,True)}，未达显著）。
 长期口径下「记忆过长」比「记忆过短」更伤收益。</p>
-{win_table}
+<div class="tscroll">{win_table}</div>
 <h3>3 年滚动年化收益（每 20 交易日采样）</h3>
 <div class="chartbox">{roll_svg}</div>
 <p class="small">图中 3 年滚动窗口过滤了短期风格扰动；超长窗口（W96 / W144）曲线长期位于基线下方，印证长记忆参数的持续拖累。</p>
@@ -293,9 +297,9 @@ W120 / W144 为 {pct(row_of(MR,'W120_C0.250_S0.00')['annual_return'])} /
 
 <section id="s3"><h2 class="sec">03 · 单因子上限与权重收缩</h2>
 <h3>单因子上限（window=36, shrink=0）</h3>
-{cap_table}
+<div class="tscroll">{cap_table}</div>
 <h3>权重收缩系数 λ（window=36, max_weight=0.25）</h3>
-{shr_table}
+<div class="tscroll">{shr_table}</div>
 <p>单因子上限各档差异有限：最优为 C0.20 档全样本 {pct(c020['annual_return'])}（NW t={num(c020.get('t_nw10'),2,True)}，较基线 {(c020['annual_return']-m0['annual_return'])*100:+.2f}pp，不显著）；
 C0.15 为 {pct(c015['annual_return'])}（t={num(c015.get('t_nw10'),2,True)}，落后但不显著），C0.125 降至 {pct(c125['annual_return'])}（t={num(c125.get('t_nw10'),2,True)}，显著落后）；
 C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if r['max_weight'] >= 0.35))}–{pct(max(r['annual_return'] for r in cap_rows if r['max_weight'] >= 0.35))}（t 均为负、不显著）。
@@ -304,7 +308,7 @@ C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if
 （NW t 介于 {num(min(r['t_nw10'] for r in shr_rows),2,True)} ~ {num(max(r['t_nw10'] for r in shr_rows),2,True)}），
 多数档位达显著拖累，说明向等权回退会稀释 ICIR 的有效信息，主策略维持 S0。</p>
 <h3>三维联合网格：3 年滚动胜率最高 8 组</h3>
-{joint_table}
+<div class="tscroll">{joint_table}</div>
 <p class="small">联合网格覆盖 window∈{{36,60,96,120}} × cap∈{{0.15,0.25,0.50}} × shrink∈{{0,0.25,0.50}}，
 共 {len(joint)} 组；按 3 年滚动相对基线胜率排序。最高胜率组合 {esc(best_3y['key'])} 的 NW t 仍为
 {num(best_3y.get('t_nw10'),2,True)}，不构成统计显著的调参依据。</p>
@@ -314,7 +318,7 @@ C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if
 <p>把 14 年切成 4 个 3–4 年制度块，并做 2013–19 / 2020–26 前后半样本对照，
 检验基线收益是否只来自某一段行情。</p>
 <div class="chartbox">{regime_svg}</div>
-{consistency_table}
+<div class="tscroll">{consistency_table}</div>
 <p>主策略基线呈现明显的前后段衰减：前半 2013–19 年化 {pct(m0.get('H1_13_19_ann'))}
 （超额 {pct(m0.get('H1_13_19_ex'),2,True)}），后半 2020–26 降至 {pct(m0.get('H2_20_26_ann'))}
 （超额 {pct(m0.get('H2_20_26_ex'),2,True)}），其中 R20–23 是唯一跑输等权的制度块
@@ -329,9 +333,9 @@ C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if
 <section id="s5"><h2 class="sec">05 · 成长策略同口径对照</h2>
 <p>成长策略现行基线 <b>{gb}</b>（全样本 {pct(g0['annual_return'])}，夏普 {num(g0['sharpe'])}），
 同样在更长窗口与更长期制度块下检验。</p>
-{g_summary}
+<div class="tscroll">{g_summary}</div>
 <h3>全样本年化最高 6 组</h3>
-{g_cap_shr}
+<div class="tscroll">{g_cap_shr}</div>
 <p class="small">成长池内长窗口（W96–144）同样没有稳定优势，但轻度收缩值得记录：
 在 C0.15 下取 S0.20 的全样本年化 {pct(row_of(GR,'W36_C0.150_S0.20')['annual_return'])}
 （有效 ICIR 段 {pct(row_of(GR,'W36_C0.150_S0.20').get('ICIR_15_26_ann'))}，
@@ -344,7 +348,7 @@ C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if
 <section id="s6"><h2 class="sec">06 · 在线自适应选参：更长周期仍无增益</h2>
 <p>每年初仅用过去 3 年已实现日收益挑选夏普最高的参数组，下一年持有（无前视）。
 把检验起点从 2018 前移到 2016 后，两套策略的自适应净值都大幅落后固定基线。</p>
-{adapt_table}
+<div class="tscroll">{adapt_table}</div>
 <div class="chartbox">{nav_svg}</div>
 <p class="small">净值曲线显示：参数「择优」在样本内追高、在制度切换时反复错配，
 长期滚动监控下仍应坚持固定且经过样本外验证的参数。</p>
@@ -362,8 +366,7 @@ C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if
 <code>main_rolling_diag.csv</code>、<code>growth_rolling_diag.csv</code>。</p>
 </section>
 
-<footer>数据来源：本地 DuckDB（AKShare 免费源：新浪日线 / 百度 PB / 申万行业 / 东方财富财报 / 交易所列表）。
-以上基于公开数据的量化研究，仅供参考，不构成投资建议。市场有风险，投资需谨慎；过往表现不预示未来收益。</footer>
+<div class="disclaimer"><b>数据与免责声明</b>：数据来源为本地 DuckDB（AKShare 免费源：新浪日线 / 百度 PB / 申万行业 / 东方财富财报 / 交易所列表）。以上基于公开数据的量化研究，仅供参考，不构成投资建议。市场有风险，投资需谨慎；过往表现不预示未来收益。</div>
 </div></body></html>'''
 
     dst = os.path.join(OUT, 'report.html')

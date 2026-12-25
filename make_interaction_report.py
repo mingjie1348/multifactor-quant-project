@@ -7,10 +7,14 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 
 import pandas as pd
 
 from src.config import RESULTS_DIR
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from make_trend_report import REPORT_CSS
 
 OUT = os.path.join(RESULTS_DIR, 'interaction_check')
 WIN_OUT = '/mnt/c/Users/1/WorkBuddy/2026-12-23-01-21-25/interaction_check_report.html'
@@ -34,13 +38,13 @@ def svg_group_bars(cats, series_list, width=1120, height=320, unit='%'):
         hi = lo + 1
     def Y(v): return pad_t + ih * (1 - (v - lo) / (hi - lo))
     y0 = Y(0)
-    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#fff">']
+    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#FAF7ED">']
     for k in range(5):
         val = lo + (hi - lo) * k / 4
         y = Y(val)
-        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#e8ecf2"/>')
-        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="10" fill="#7c8799">{val:.0f}{unit}</text>')
-    parts.append(f'<line x1="{pad_l}" y1="{y0:.1f}" x2="{width-pad_r}" y2="{y0:.1f}" stroke="#9aa4b5" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{width-pad_r}" y2="{y:.1f}" stroke="#E4DDCB"/>')
+        parts.append(f'<text x="{pad_l-6}" y="{y+4:.1f}" text-anchor="end" font-size="10" fill="#6B6555">{val:.0f}{unit}</text>')
+    parts.append(f'<line x1="{pad_l}" y1="{y0:.1f}" x2="{width-pad_r}" y2="{y0:.1f}" stroke="#B8AF99" stroke-width="1.2"/>')
     gw = iw / max(len(cats), 1)
     ns = len(series_list)
     bw = gw * 0.76 / ns
@@ -51,11 +55,11 @@ def svg_group_bars(cats, series_list, width=1120, height=320, unit='%'):
             y = min(Y(v), y0)
             h = abs(Y(v) - y0)
             parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{max(h,0.6):.1f}" fill="{color}"/>')
-        parts.append(f'<text x="{pad_l+gw*(i+0.5):.1f}" y="{height-16}" text-anchor="middle" font-size="10.5" fill="#40506b">{cat}</text>')
+        parts.append(f'<text x="{pad_l+gw*(i+0.5):.1f}" y="{height-16}" text-anchor="middle" font-size="10.5" fill="#4B473D">{cat}</text>')
     lx = pad_l
     for label, color, _ in series_list:
         parts.append(f'<rect x="{lx}" y="6" width="11" height="8" fill="{color}"/>')
-        parts.append(f'<text x="{lx+15}" y="14" font-size="11" fill="#40506b">{label}</text>')
+        parts.append(f'<text x="{lx+15}" y="14" font-size="11" fill="#4B473D">{label}</text>')
         lx += 170
     parts.append('</svg>')
     return ''.join(parts)
@@ -68,16 +72,16 @@ def svg_effect_bars(items, width=540, height=330, unit='pp'):
     mx = max(abs(v) for _, v in items) * 1.15 or 1
     def X(v): return pad_l + iw / 2 + (v / mx) * (iw / 2)
     x0 = X(0)
-    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#fff">']
-    parts.append(f'<line x1="{x0:.1f}" y1="{pad_t}" x2="{x0:.1f}" y2="{height-pad_b}" stroke="#9aa4b5" stroke-width="1.2"/>')
+    parts = [f'<svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;background:#FAF7ED">']
+    parts.append(f'<line x1="{x0:.1f}" y1="{pad_t}" x2="{x0:.1f}" y2="{height-pad_b}" stroke="#B8AF99" stroke-width="1.2"/>')
     rh = ih / max(len(items), 1)
     for i, (label, v) in enumerate(items):
         y = pad_t + i * rh + rh * 0.2
         h = rh * 0.56
         x, w = min(X(v), x0), abs(X(v) - x0)
-        color = '#d9382e' if v >= 0 else '#1a9c62'
+        color = '#B53227' if v >= 0 else '#1F6B52'
         parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(w,0.8):.1f}" height="{h:.1f}" fill="{color}"/>')
-        parts.append(f'<text x="{pad_l-8}" y="{y+h/2+4:.1f}" text-anchor="end" font-size="11" fill="#40506b">{label}</text>')
+        parts.append(f'<text x="{pad_l-8}" y="{y+h/2+4:.1f}" text-anchor="end" font-size="11" fill="#4B473D">{label}</text>')
         tx = X(v) + (5 if v >= 0 else -5)
         anc = 'start' if v >= 0 else 'end'
         parts.append(f'<text x="{tx:.1f}" y="{y+h/2+4:.1f}" text-anchor="{anc}" font-size="10.5" fill="{color}">{v:+.2f}{unit}</text>')
@@ -158,8 +162,8 @@ def build():
     # 图表：8组合 OOS 年化对比
     chart_oos = svg_group_bars(
         codes,
-        [('主策略 OOS年化', '#2c5cc5', [v * 100 for v in fm['OOS_annual']]),
-         ('成长策略 OOS年化', '#c47b13', [v * 100 for v in fg['OOS_annual']])],
+        [('主策略 OOS年化', '#B53227', [v * 100 for v in fm['OOS_annual']]),
+         ('成长策略 OOS年化', '#1F6B52', [v * 100 for v in fg['OOS_annual']])],
         width=1120, height=320)
     # 图表：主策略/成长效应（全样本年化 + 样本外年化）
     eff_items_m = [(e['effect'].replace('主效应 ', '').replace('二阶交互 ', '').replace('三阶交互 ', ''),
@@ -221,42 +225,19 @@ def build():
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>财务过滤 × 择时 × 板块中位数 · 2×2×2 交互检验</title>
-<style>
-:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}}
-*{{box-sizing:border-box}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6}}
-.wrap{{max-width:1180px;margin:0 auto;padding:28px 20px 60px}}
-header{{background:linear-gradient(120deg,#1c355e,#2c5cc5);color:#fff;border-radius:14px;padding:28px 32px;margin-bottom:22px}}
-header h1{{margin:0 0 6px;font-size:25px}}
-header .meta{{opacity:.85;font-size:12px}}
-.tldr{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:18px 22px;margin-bottom:22px}}
-.tldr h2{{margin:0 0 10px;font-size:17px}}
-.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 4px}}
-.kpi{{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:12px 14px}}
-.kpi .v{{font-size:21px;font-weight:700;color:var(--red)}}
-.kpi .l{{font-size:12px;color:var(--sub)}}
-section{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}}
-h2.sec{{margin:0 0 12px;font-size:18px;border-left:4px solid var(--blue);padding-left:10px}}
-h3{{font-size:15px;margin:18px 0 8px;color:#30425d}}
-p{{margin:8px 0}}
-table{{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}}
-th,td{{padding:7px 8px;border-bottom:1px solid var(--line);text-align:center}}
-th{{background:#f2f5fa;color:#40506b;font-weight:600;white-space:nowrap}}
-td:first-child,th:first-child{{text-align:left}}
-td.mono{{font-family:Consolas,monospace;font-size:12px;text-align:left}}
-tr.hl{{background:#fff6f4;font-weight:600}}
-.pos{{color:var(--red);font-weight:600}}
-.neg{{color:var(--green);font-weight:600}}
-.formula{{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap}}
-.grid2{{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
-.small{{font-size:12px;color:var(--sub)}}
-.src{{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}}
-.warn{{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}}
-.disclaimer{{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}}
-@media(max-width:820px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.grid2{{grid-template-columns:1fr}}}}
-</style></head><body><div class="wrap">
+<style>{REPORT_CSS}
+.chartbox{{background:var(--paper-2);border:1px solid var(--rule-soft);padding:10px;margin:12px 0;overflow-x:auto}}
+.chartbox svg{{display:block;max-width:100%;height:auto;margin:0 auto}}
+.kpi .l{{line-height:1.5}}
+</style></head><body>
+<div class="topbar"><div class="topbar-in">
+<a class="brand" href="../../index.html">← 返回预测总览</a>
+<div class="navlinks"><a class="nv" href="#s1">实验设计</a><a class="nv" href="#s2">组合绩效</a><a class="nv" href="#s3">效应分解</a><a class="nv" href="#s4">显著性检验</a><a class="nv" href="#s5">机制解读</a><a class="nv" href="#s6">结论建议</a></div>
+</div></div>
+<div class="wrap">
 
 <header>
+<div class="hd-kicker">量衡 QUANT LEDGER · 规则交互专题</div>
 <h1>财务过滤 × 择时 × 板块中位数规则 · 交互影响检验</h1>
 <div class="meta">数据截止 {s['latest_date']} ｜ 回测区间 {s['data_range'][0]} ~ {s['data_range'][1]} ｜ 340 调仓日 / 10 日调仓持有 / T+1 开盘含成本 ｜ 本地 DuckDB（AKShare + 东方财富 PIT 财报）</div>
 </header>
@@ -275,7 +256,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <p class="small">显著性提示（Newey-West lag=10）：主策略 7 项主效应/交互的 t 值全部 |t| &lt; 1.5（最强为 F×B {pct(m_fb)}，t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}），应主要依据样本外与回撤而非微弱年化差做决策；成长策略仅财务过滤主效应在 5% 水平显著（{pct(g_f)}，t = {_tv(itg, "全样本", "主效应 F 财务过滤"):+.2f}），交互项 F×B（t = {_tv(itg, "全样本", "二阶交互 F×B"):+.2f}）与样本外 F×T（t = {_tv(itg, "样本外", "二阶交互 F×T"):+.2f}）均不显著。</p>
 </div>
 
-<section>
+<section id="s1">
 <h2 class="sec">一、实验设计：严格同口径 2×2×2 全因子</h2>
 <p>固定行情面板、8 因子定义、Walk-Forward 滚动 ICIR 权重（主策略上限 25%、成长池上限 15%）、可交易股票池、形态条件与交易成本，仅切换三个二值开关，各跑 8 个组合；所有决策日均共享同一可交易池缓存，无额外前视。</p>
 <div class="formula">F 财务过滤 : 0=关闭 | 1=按公告日 PIT 生效（notice_date &lt; T，年化 ROE ≥ 0 且归母净利润 &gt; 0，报告期 ≤ 540 天）
@@ -285,63 +266,75 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 <p>效应分解采用标准析因设计：主效应 = 该因素为 1 的 4 组合均值 − 为 0 的 4 组合均值；二阶交互 = 在另一因素两个水平下主效应之差（如 F×B = ΔF|B=1 − ΔF|B=0）；三阶交互 = F×T 在 B=1 与 B=0 下之差。稳健性用持有期 10 日重叠的 Newey-West(lag=10) 配对日收益差 t 检验。</p>
 </section>
 
-<section>
+<section id="s2">
 <h2 class="sec">二、全组合绩效（8 组合 × 两套策略）</h2>
-<p><b>样本外年化对比</b>（橙=成长策略，蓝=主策略；横轴为 8 种规则组合）</p>
-{chart_oos}
+<p><b>样本外年化对比</b>（朱=主策略，松绿=成长策略；横轴为 8 种规则组合）</p>
+<div class="chartbox">{chart_oos}</div>
 <h3>主策略（全A Top10 · 急跌熔断择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr>
+<thead><tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr></thead>
 {factorial_table(fm)}
 </table>
+</div>
 <h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr>
+<thead><tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr></thead>
 {factorial_table(fg)}
 </table>
+</div>
 <p class="small">高亮行 = 现行配置。主策略现行 F1T1B1 全样本年化 {pct0(m_full['annual_return'])} / 夏普 {m_full['sharpe']:.2f} / 回撤 {pct0(m_full['max_drawdown'])}；成长策略现行 F0T1B1 全样本年化 {pct0(g_full['annual_return'])} / 夏普 {g_full['sharpe']:.2f} / 回撤 {pct0(g_full['max_drawdown'])}。</p>
 </section>
 
-<section>
+<section id="s3">
 <h2 class="sec">三、主效应与交互效应分解</h2>
 <div class="grid2">
-<div><h3>主策略：全样本年化效应（pp）</h3>{chart_eff_m}</div>
-<div><h3>成长策略：全样本年化效应（pp）</h3>{chart_eff_g}</div>
+<div class="chartbox"><h3>主策略：全样本年化效应（pp）</h3>{chart_eff_m}</div>
+<div class="chartbox"><h3>成长策略：全样本年化效应（pp）</h3>{chart_eff_g}</div>
 </div>
 <h3>主策略效应明细</h3>
+<div class="tscroll">
 <table>
-<tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr>
+<thead><tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr></thead>
 {effects_table(em, '全样本')}
 {effects_table(em, '样本外')}
 </table>
+</div>
 <h3>成长策略效应明细</h3>
+<div class="tscroll">
 <table>
-<tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr>
+<thead><tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr></thead>
 {effects_table(eg, '全样本')}
 {effects_table(eg, '样本外')}
 </table>
+</div>
 <p class="src">效应值解读：如「二阶交互 F×B = {pct(m_fb)}」表示在启用同板块中位数规则时，财务过滤的平均边际收益比使用全市场中位数时低 {abs(m_fb)*100:.2f} 个百分点。完整样本内/样本外、年化/夏普分解见 <code>results/interaction_check/effects_main.csv</code> 与 <code>effects_growth.csv</code>。</p>
 </section>
 
-<section>
+<section id="s4">
 <h2 class="sec">四、主效应与交互效应的显著性（Newey-West）</h2>
 <p>将 8 个组合的日收益线性组合为各效应对比序列（主效应=另两因素全平均；二阶交互=某因素边际效应在另一因素两水平之差；三阶交互=F×T 对比在 B=1 与 B=0 下之差），对日均值差做 Newey-West(lag=10) t 检验以处理 10 日持有重叠；年化差 = 日均差 × 242。* 表示 |t|≥1.64（10% 边缘），** 表示 |t|≥1.96（5% 显著）。</p>
 <h3>主策略（全A Top10 · crash 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
-<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<thead><tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr></thead>
 {itest_table(itm)}
 </table>
+</div>
 <h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
-<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<thead><tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr></thead>
 {itest_table(itg)}
 </table>
+</div>
 <p class="small">统计判读：<b>没有任一二阶交互在 5% 水平显著</b>。主策略 F×B 是点估计最大的交互（{pct(m_fb)}，t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}，仅接近 10% 边缘）；成长策略财务过滤主效应显著为负（t = {_tv(itg, "全样本", "主效应 F 财务过滤"):+.2f}），其 F×B 交互（t = {_tv(itg, "全样本", "二阶交互 F×B"):+.2f}）与样本外 F×T（t = {_tv(itg, "样本外", "二阶交互 F×T"):+.2f}）均不显著。三阶交互在两套策略中都很小（t = {_tv(itm, "全样本", "三阶交互 F×T×B"):+.2f} / {_tv(itg, "全样本", "三阶交互 F×T×B"):+.2f}）。</p>
 </section>
 
-<section>
+<section id="s5">
 <h2 class="sec">五、交互机制解读</h2>
 <h3>1. 主策略：财务过滤与板块中位数互相抵消，但与择时样本外互补</h3>
 <ul>
@@ -357,14 +350,16 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </ul>
 <h3>3. 三阶交互与统计显著性</h3>
 <p>主策略 F×T×B = {pct(eff_val(em,'全样本','年化','三阶交互 F×T×B'))}、成长策略 {pct(eff_val(eg,'全样本','年化','三阶交互 F×T×B'))}，均远小于二阶 F×B，说明三项规则的作用基本可由「主效应 + 一个 F×B 交互」解释，无需担心复杂的三重耦合。</p>
+<div class="tscroll">
 <table>
-<tr><th>策略</th><th>对照组合</th><th>关闭项</th><th>日收益差（现行−对照）</th><th>NW(10) t 值</th><th>显著性</th></tr>
+<thead><tr><th>策略</th><th>对照组合</th><th>关闭项</th><th>日收益差（现行−对照）</th><th>NW(10) t 值</th><th>显著性</th></tr></thead>
 {nw_rows}
 </table>
+</div>
 <p class="small">主策略三项规则均无法在年化收益上达到 5% 统计显著（|t| &lt; 0.6），其价值更多体现在尾部回撤与样本外稳定性；成长策略财务过滤的负向影响统计显著（t = {sg['nw_vs_full']['F0T1B1']['t_nw10']:+.2f}）。</p>
 </section>
 
-<section>
+<section id="s6">
 <h2 class="sec">六、结论与配置建议</h2>
 <div class="warn">
 <ul>

@@ -3,41 +3,123 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>财务过滤 × 择时 × 板块中位数 · 2×2×2 交互检验</title>
 <style>
-:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2633;--sub:#647084;--line:#e6e9ef;--red:#d9382e;--green:#1a9c62;--blue:#2c5cc5;--amber:#c47b13;}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6}
-.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
-header{background:linear-gradient(120deg,#1c355e,#2c5cc5);color:#fff;border-radius:14px;padding:28px 32px;margin-bottom:22px}
-header h1{margin:0 0 6px;font-size:25px}
-header .meta{opacity:.85;font-size:12px}
-.tldr{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:18px 22px;margin-bottom:22px}
-.tldr h2{margin:0 0 10px;font-size:17px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 4px}
-.kpi{background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.kpi .v{font-size:21px;font-weight:700;color:var(--red)}
-.kpi .l{font-size:12px;color:var(--sub)}
-section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}
-h2.sec{margin:0 0 12px;font-size:18px;border-left:4px solid var(--blue);padding-left:10px}
-h3{font-size:15px;margin:18px 0 8px;color:#30425d}
+:root{
+  --paper:#F3EFE3;--paper-2:#FAF7ED;--ink:#191813;--ink-2:#4B473D;--ink-3:#6B6555;
+  --rule:#D4CCB8;--rule-soft:#E4DDCB;--vermilion:#B53227;--vermilion-wash:#F2DCD5;
+  --pine:#1F6B52;--pine-wash:#DCE9E1;--ochre:#8A641C;--ochre-wash:#EFE4C9;
+  --serif:"Source Han Serif SC","Songti SC","STZhongsong","SimSun",Georgia,serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --num:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;
+  --gutter:clamp(12px,2.4vw,24px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:76px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.7;overflow-wrap:break-word;font-feature-settings:"tnum" 1}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,30px) var(--gutter) 60px}
+header{background:transparent;color:var(--ink);border:0;border-top:3px double var(--ink);border-bottom:1.5px solid var(--ink);border-radius:0;padding:clamp(18px,2.4vw,26px) 0 clamp(12px,1.6vw,16px);margin-bottom:22px}
+.hd-kicker{font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:8px;text-transform:uppercase}
+header h1{margin:0 0 8px;font-family:var(--serif);font-size:clamp(21px,2.2vw,28px);font-weight:700;letter-spacing:.04em;line-height:1.28}
+header .meta{font-size:12px;color:var(--ink-3);line-height:1.75}
+.tldr{background:var(--paper-2);border:0;border-left:3px solid var(--vermilion);border-radius:0;padding:clamp(14px,2vw,20px) clamp(14px,2.2vw,24px);margin-bottom:22px}
+.tldr h2{margin:0 0 10px;font-family:var(--serif);font-size:clamp(17px,1.8vw,20px);letter-spacing:.03em;line-height:1.35}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:14px 0 4px}
+.kpi{background:transparent;border:0;border-radius:0;padding:10px 12px 10px 0;min-width:0}
+.kpi + .kpi{border-left:1px solid var(--rule-soft);padding-left:14px}
+.kpi .v{font-family:var(--num);font-size:clamp(20px,2vw,26px);font-weight:500;color:var(--vermilion);line-height:1.15;letter-spacing:.01em}
+.kpi .l{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+section{background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;padding:clamp(20px,2.4vw,28px) 0;margin:0;scroll-margin-top:66px}
+section:first-of-type{border-top:0;padding-top:6px}
+h2.sec{margin:0 0 14px;font-family:var(--serif);font-size:clamp(18px,2.1vw,23px);font-weight:700;letter-spacing:.04em;border:0;border-bottom:1.5px solid var(--ink);padding:0 0 8px;line-height:1.3}
+h3{font-family:var(--serif);font-size:15.5px;font-weight:700;margin:20px 0 8px;color:var(--ink);letter-spacing:.03em}
 p{margin:8px 0}
 table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
-th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:center}
-th{background:#f2f5fa;color:#40506b;font-weight:600;white-space:nowrap}
+th,td{padding:8px 9px;border-bottom:1px solid var(--rule-soft);text-align:center;vertical-align:middle}
+th{background:transparent;color:var(--ink-3);font-weight:500;font-size:11px;letter-spacing:.04em;white-space:nowrap;border-bottom:1px solid var(--ink)}
 td:first-child,th:first-child{text-align:left}
-td.mono{font-family:Consolas,monospace;font-size:12px;text-align:left}
-tr.hl{background:#fff6f4;font-weight:600}
-.pos{color:var(--red);font-weight:600}
-.neg{color:var(--green);font-weight:600}
-.formula{background:#f4f7fc;border:1px dashed #c6d5ee;border-radius:8px;padding:12px 16px;font-family:Consolas,monospace;font-size:12.5px;white-space:pre-wrap}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.small{font-size:12px;color:var(--sub)}
-.src{font-size:11.5px;color:var(--sub);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
-.warn{background:#fff9ee;border:1px solid #f0dfb8;border-radius:8px;padding:12px 16px}
-.disclaimer{background:#f0f2f6;border-radius:8px;padding:14px 18px;font-size:12px;color:#546072;margin-top:18px}
-@media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
-</style></head><body><div class="wrap">
+td.mono{font-family:var(--num);font-size:11.5px;text-align:left;color:var(--ink-2)}
+tr.hl{background:var(--vermilion-wash);font-weight:600;color:var(--ink)}
+tr.hl td{border-bottom-color:var(--rule)}
+table.pick td{white-space:nowrap}
+.pos{color:var(--vermilion);font-weight:600}
+.neg{color:var(--pine);font-weight:600}
+.badge{display:inline-block;padding:1px 6px;border:1px solid transparent;border-radius:2px;font-size:11px;white-space:nowrap}
+.badge-red{background:var(--vermilion-wash);color:var(--vermilion);border-color:#e3b9b1}
+.badge-amber{background:var(--ochre-wash);color:var(--ochre);border-color:#e0cfa6}
+.formula{background:var(--paper-2);border:1px dashed var(--rule);border-radius:0;padding:12px 16px;font-family:var(--num);font-size:12.5px;white-space:pre-wrap;overflow-x:auto;line-height:1.75;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.small{font-size:12px;color:var(--ink-3);line-height:1.75}
+.src{font-size:11.5px;color:var(--ink-3);border-top:1px solid var(--rule-soft);padding-top:8px;margin-top:10px;line-height:1.7}
+.warn,.warnbox{background:var(--paper-2);border:1px solid var(--rule);border-left:3px solid var(--ochre);border-radius:0;padding:12px 16px}
+.warn ul,.warnbox ul{margin:0;padding-left:20px}
+.warn li,.warnbox li{margin:6px 0}
+.banner,.bann{border-radius:0;padding:12px 16px;margin:0 0 18px;font-size:13px;border:1px solid;border-left-width:3px;line-height:1.65}
+.banner.ok,.bann.ok{background:var(--pine-wash);border-color:#b9d6c9;color:var(--pine)}
+.banner.bad,.bann.warn,.bann.bad{background:var(--vermilion-wash);border-color:#e0b9b2;color:var(--vermilion)}
+.disclaimer{background:var(--paper-2);border:1px solid var(--rule);border-radius:0;padding:14px 18px;font-size:12px;color:var(--ink-3);margin-top:18px;line-height:1.75}
+.topbar{position:sticky;top:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--rule)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:6px var(--gutter);min-height:54px;display:flex;align-items:center;gap:8px}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-weight:700;color:var(--ink);font-size:14px;letter-spacing:.03em;padding:4px 8px 4px 0;border-radius:0;margin-right:4px;white-space:nowrap;flex:0 0 auto;text-decoration:none}
+.topbar .brand::before{content:"衡";display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--vermilion);color:var(--vermilion);font-size:14px;line-height:1;border-radius:2px}
+.topbar .brand:hover{color:var(--vermilion)}
+.navlinks{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}
+.navlinks::-webkit-scrollbar{display:none}
+.topbar a.nv{font-size:12.5px;color:var(--ink-3);padding:5px 9px;border-radius:0;font-weight:500;white-space:nowrap;flex:0 0 auto;border-bottom:1px solid transparent}
+.topbar a.nv:hover{color:var(--ink);border-bottom-color:var(--vermilion);text-decoration:none}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.chart-full{display:block;min-width:0}
+.chart-compact{display:none;min-width:0}
+.chart-full svg,.chart-compact svg{display:block;max-width:100%;margin:6px 0}
+@media(max-width:820px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi + .kpi{border-left:0;padding-left:0}
+  .kpi:nth-child(even){border-left:1px solid var(--rule-soft);padding-left:14px}
+  .kpi:nth-child(n+3){border-top:1px solid var(--rule)}
+  th,td{padding:7px 8px;font-size:12px}
+  table{font-size:12px}
+  header h1{font-size:21px}
+  .tldr{padding:14px 16px}
+}
+@media(max-width:720px){
+  .chart-full{display:none}
+  .chart-compact{display:block}
+}
+@media(max-width:620px){
+  .pickwrap{overflow:visible}
+  table.pick{display:block;width:100%}
+  table.pick tbody{display:block;width:100%}
+  table.pick tr:first-child{display:none}
+  table.pick tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--rule);border-radius:0;padding:10px 12px;margin-bottom:10px;background:var(--paper-2)}
+  table.pick td{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}
+  table.pick td::before{content:attr(data-label);color:var(--ink-3);font-size:11px;font-weight:500;text-align:left;flex:0 0 auto}
+  table.pick td:nth-child(1){display:none}
+  table.pick td:last-child{grid-column:1/-1}
+  table.pick tr.hl td{background:transparent}
+  .wrap{padding-top:12px}
+  .formula{font-size:11.5px;padding:10px 12px}
+  .topbar .brand{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media print{
+  .topbar{display:none}
+  body{background:#FAF7ED}
+  section,.tldr,header{break-inside:avoid}
+  .chart-compact{display:none}
+  .chart-full{display:block}
+}
+
+.chartbox{background:var(--paper-2);border:1px solid var(--rule-soft);padding:10px;margin:12px 0;overflow-x:auto}
+.chartbox svg{display:block;max-width:100%;height:auto;margin:0 auto}
+.kpi .l{line-height:1.5}
+</style></head><body>
+<div class="topbar"><div class="topbar-in">
+<a class="brand" href="../../index.html">← 返回预测总览</a>
+<div class="navlinks"><a class="nv" href="#s1">实验设计</a><a class="nv" href="#s2">组合绩效</a><a class="nv" href="#s3">效应分解</a><a class="nv" href="#s4">显著性检验</a><a class="nv" href="#s5">机制解读</a><a class="nv" href="#s6">结论建议</a></div>
+</div></div>
+<div class="wrap">
 
 <header>
+<div class="hd-kicker">量衡 QUANT LEDGER · 规则交互专题</div>
 <h1>财务过滤 × 择时 × 板块中位数规则 · 交互影响检验</h1>
 <div class="meta">数据截止 2026-12-23 ｜ 回测区间 2012-01-04 ~ 2026-12-23 ｜ 340 调仓日 / 10 日调仓持有 / T+1 开盘含成本 ｜ 本地 DuckDB（AKShare + 东方财富 PIT 财报）</div>
 </header>
@@ -56,7 +138,7 @@ tr.hl{background:#fff6f4;font-weight:600}
 <p class="small">显著性提示（Newey-West lag=10）：主策略 7 项主效应/交互的 t 值全部 |t| &lt; 1.5（最强为 F×B -0.85%，t = -1.47），应主要依据样本外与回撤而非微弱年化差做决策；成长策略仅财务过滤主效应在 5% 水平显著（-3.81%，t = -2.16），交互项 F×B（t = -1.38）与样本外 F×T（t = +1.43）均不显著。</p>
 </div>
 
-<section>
+<section id="s1">
 <h2 class="sec">一、实验设计：严格同口径 2×2×2 全因子</h2>
 <p>固定行情面板、8 因子定义、Walk-Forward 滚动 ICIR 权重（主策略上限 25%、成长池上限 15%）、可交易股票池、形态条件与交易成本，仅切换三个二值开关，各跑 8 个组合；所有决策日均共享同一可交易池缓存，无额外前视。</p>
 <div class="formula">F 财务过滤 : 0=关闭 | 1=按公告日 PIT 生效（notice_date &lt; T，年化 ROE ≥ 0 且归母净利润 &gt; 0，报告期 ≤ 540 天）
@@ -66,63 +148,75 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 <p>效应分解采用标准析因设计：主效应 = 该因素为 1 的 4 组合均值 − 为 0 的 4 组合均值；二阶交互 = 在另一因素两个水平下主效应之差（如 F×B = ΔF|B=1 − ΔF|B=0）；三阶交互 = F×T 在 B=1 与 B=0 下之差。稳健性用持有期 10 日重叠的 Newey-West(lag=10) 配对日收益差 t 检验。</p>
 </section>
 
-<section>
+<section id="s2">
 <h2 class="sec">二、全组合绩效（8 组合 × 两套策略）</h2>
-<p><b>样本外年化对比</b>（橙=成长策略，蓝=主策略；横轴为 8 种规则组合）</p>
-<svg viewBox="0 0 1120 320" style="width:100%;height:auto;background:#fff"><line x1="52" y1="278.0" x2="1106" y2="278.0" stroke="#e8ecf2"/><text x="46" y="282.0" text-anchor="end" font-size="10" fill="#7c8799">0%</text><line x1="52" y1="216.0" x2="1106" y2="216.0" stroke="#e8ecf2"/><text x="46" y="220.0" text-anchor="end" font-size="10" fill="#7c8799">6%</text><line x1="52" y1="154.0" x2="1106" y2="154.0" stroke="#e8ecf2"/><text x="46" y="158.0" text-anchor="end" font-size="10" fill="#7c8799">13%</text><line x1="52" y1="92.0" x2="1106" y2="92.0" stroke="#e8ecf2"/><text x="46" y="96.0" text-anchor="end" font-size="10" fill="#7c8799">19%</text><line x1="52" y1="30.0" x2="1106" y2="30.0" stroke="#e8ecf2"/><text x="46" y="34.0" text-anchor="end" font-size="10" fill="#7c8799">25%</text><line x1="52" y1="278.0" x2="1106" y2="278.0" stroke="#9aa4b5" stroke-width="1.2"/><rect x="67.8" y="125.9" width="50.1" height="152.1" fill="#2c5cc5"/><rect x="117.9" y="80.7" width="50.1" height="197.3" fill="#c47b13"/><text x="117.9" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F0T0B0</text><rect x="199.6" y="118.3" width="50.1" height="159.7" fill="#2c5cc5"/><rect x="249.6" y="56.6" width="50.1" height="221.4" fill="#c47b13"/><text x="249.6" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F0T0B1</text><rect x="331.3" y="131.4" width="50.1" height="146.6" fill="#2c5cc5"/><rect x="381.4" y="33.2" width="50.1" height="244.8" fill="#c47b13"/><text x="381.4" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F0T1B0</text><rect x="463.1" y="123.8" width="50.1" height="154.2" fill="#2c5cc5"/><rect x="513.1" y="30.0" width="50.1" height="248.0" fill="#c47b13"/><text x="513.1" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F0T1B1</text><rect x="594.8" y="117.4" width="50.1" height="160.6" fill="#2c5cc5"/><rect x="644.9" y="126.3" width="50.1" height="151.7" fill="#c47b13"/><text x="644.9" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F1T0B0</text><rect x="726.6" y="112.8" width="50.1" height="165.2" fill="#2c5cc5"/><rect x="776.6" y="155.1" width="50.1" height="122.9" fill="#c47b13"/><text x="776.6" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F1T0B1</text><rect x="858.3" y="114.8" width="50.1" height="163.2" fill="#2c5cc5"/><rect x="908.4" y="52.1" width="50.1" height="225.9" fill="#c47b13"/><text x="908.4" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F1T1B0</text><rect x="990.1" y="110.3" width="50.1" height="167.7" fill="#2c5cc5"/><rect x="1040.1" y="82.8" width="50.1" height="195.2" fill="#c47b13"/><text x="1040.1" y="304" text-anchor="middle" font-size="10.5" fill="#40506b">F1T1B1</text><rect x="52" y="6" width="11" height="8" fill="#2c5cc5"/><text x="67" y="14" font-size="11" fill="#40506b">主策略 OOS年化</text><rect x="222" y="6" width="11" height="8" fill="#c47b13"/><text x="237" y="14" font-size="11" fill="#40506b">成长策略 OOS年化</text></svg>
+<p><b>样本外年化对比</b>（朱=主策略，松绿=成长策略；横轴为 8 种规则组合）</p>
+<div class="chartbox"><svg viewBox="0 0 1120 320" style="width:100%;height:auto;background:#FAF7ED"><line x1="52" y1="278.0" x2="1106" y2="278.0" stroke="#E4DDCB"/><text x="46" y="282.0" text-anchor="end" font-size="10" fill="#6B6555">0%</text><line x1="52" y1="216.0" x2="1106" y2="216.0" stroke="#E4DDCB"/><text x="46" y="220.0" text-anchor="end" font-size="10" fill="#6B6555">6%</text><line x1="52" y1="154.0" x2="1106" y2="154.0" stroke="#E4DDCB"/><text x="46" y="158.0" text-anchor="end" font-size="10" fill="#6B6555">13%</text><line x1="52" y1="92.0" x2="1106" y2="92.0" stroke="#E4DDCB"/><text x="46" y="96.0" text-anchor="end" font-size="10" fill="#6B6555">19%</text><line x1="52" y1="30.0" x2="1106" y2="30.0" stroke="#E4DDCB"/><text x="46" y="34.0" text-anchor="end" font-size="10" fill="#6B6555">25%</text><line x1="52" y1="278.0" x2="1106" y2="278.0" stroke="#B8AF99" stroke-width="1.2"/><rect x="67.8" y="125.9" width="50.1" height="152.1" fill="#B53227"/><rect x="117.9" y="80.7" width="50.1" height="197.3" fill="#1F6B52"/><text x="117.9" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F0T0B0</text><rect x="199.6" y="118.3" width="50.1" height="159.7" fill="#B53227"/><rect x="249.6" y="56.6" width="50.1" height="221.4" fill="#1F6B52"/><text x="249.6" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F0T0B1</text><rect x="331.3" y="131.4" width="50.1" height="146.6" fill="#B53227"/><rect x="381.4" y="33.2" width="50.1" height="244.8" fill="#1F6B52"/><text x="381.4" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F0T1B0</text><rect x="463.1" y="123.8" width="50.1" height="154.2" fill="#B53227"/><rect x="513.1" y="30.0" width="50.1" height="248.0" fill="#1F6B52"/><text x="513.1" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F0T1B1</text><rect x="594.8" y="117.4" width="50.1" height="160.6" fill="#B53227"/><rect x="644.9" y="126.3" width="50.1" height="151.7" fill="#1F6B52"/><text x="644.9" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F1T0B0</text><rect x="726.6" y="112.8" width="50.1" height="165.2" fill="#B53227"/><rect x="776.6" y="155.1" width="50.1" height="122.9" fill="#1F6B52"/><text x="776.6" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F1T0B1</text><rect x="858.3" y="114.8" width="50.1" height="163.2" fill="#B53227"/><rect x="908.4" y="52.1" width="50.1" height="225.9" fill="#1F6B52"/><text x="908.4" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F1T1B0</text><rect x="990.1" y="110.3" width="50.1" height="167.7" fill="#B53227"/><rect x="1040.1" y="82.8" width="50.1" height="195.2" fill="#1F6B52"/><text x="1040.1" y="304" text-anchor="middle" font-size="10.5" fill="#4B473D">F1T1B1</text><rect x="52" y="6" width="11" height="8" fill="#B53227"/><text x="67" y="14" font-size="11" fill="#4B473D">主策略 OOS年化</text><rect x="222" y="6" width="11" height="8" fill="#1F6B52"/><text x="237" y="14" font-size="11" fill="#4B473D">成长策略 OOS年化</text></svg></div>
 <h3>主策略（全A Top10 · 急跌熔断择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr>
+<thead><tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr></thead>
 <tr><td class='mono'>F0T0B0</td><td>+14.83%</td><td>0.80</td><td>-28.45%</td><td>+14.52%</td><td>+15.33%</td><td>0.88</td><td>-17.69%</td><td>320</td><td>88.8%</td></tr><tr><td class='mono'>F0T0B1</td><td>+15.65%</td><td>0.84</td><td>-28.40%</td><td>+15.34%</td><td>+16.10%</td><td>0.92</td><td>-16.90%</td><td>321</td><td>88.9%</td></tr><tr><td class='mono'>F0T1B0</td><td>+15.37%</td><td>0.84</td><td>-26.70%</td><td>+15.33%</td><td>+14.78%</td><td>0.87</td><td>-14.63%</td><td>306</td><td>89.3%</td></tr><tr><td class='mono'>F0T1B1</td><td>+16.20%</td><td>0.88</td><td>-26.40%</td><td>+16.16%</td><td>+15.55%</td><td>0.91</td><td>-14.39%</td><td>306</td><td>89.5%</td></tr><tr><td class='mono'>F1T0B0</td><td>+15.17%</td><td>0.82</td><td>-32.08%</td><td>+14.74%</td><td>+16.20%</td><td>0.93</td><td>-19.18%</td><td>320</td><td>88.9%</td></tr><tr><td class='mono'>F1T0B1</td><td>+15.10%</td><td>0.81</td><td>-32.73%</td><td>+14.54%</td><td>+16.65%</td><td>0.95</td><td>-18.60%</td><td>320</td><td>89.1%</td></tr><tr><td class='mono'>F1T1B0</td><td>+15.86%</td><td>0.86</td><td>-27.76%</td><td>+15.54%</td><td>+16.45%</td><td>0.95</td><td>-14.42%</td><td>306</td><td>89.4%</td></tr><tr class='hl'><td class='mono'>F1T1B1</td><td>+15.86%</td><td>0.86</td><td>-28.27%</td><td>+15.42%</td><td>+16.90%</td><td>0.98</td><td>-13.81%</td><td>305</td><td>89.4%</td></tr>
 </table>
+</div>
 <h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr>
+<thead><tr><th>组合</th><th>全样本年化</th><th>夏普</th><th>最大回撤</th><th>IS年化</th><th>OOS年化</th><th>OOS夏普</th><th>OOS回撤</th><th>有效期数</th><th>换手</th></tr></thead>
 <tr><td class='mono'>F0T0B0</td><td>+20.46%</td><td>0.93</td><td>-41.00%</td><td>+20.57%</td><td>+19.89%</td><td>0.88</td><td>-18.36%</td><td>295</td><td>90.7%</td></tr><tr><td class='mono'>F0T0B1</td><td>+20.33%</td><td>0.93</td><td>-41.53%</td><td>+19.81%</td><td>+22.32%</td><td>0.96</td><td>-18.36%</td><td>294</td><td>90.7%</td></tr><tr><td class='mono'>F0T1B0</td><td>+18.68%</td><td>1.05</td><td>-35.74%</td><td>+17.25%</td><td>+24.68%</td><td>1.30</td><td>-11.66%</td><td>170</td><td>92.1%</td></tr><tr><td class='mono'>F0T1B1</td><td>+18.45%</td><td>1.03</td><td>-35.74%</td><td>+16.90%</td><td>+25.00%</td><td>1.30</td><td>-11.66%</td><td>170</td><td>92.2%</td></tr><tr><td class='mono'>F1T0B0</td><td>+16.95%</td><td>0.81</td><td>-40.36%</td><td>+17.36%</td><td>+15.29%</td><td>0.72</td><td>-24.73%</td><td>293</td><td>90.7%</td></tr><tr><td class='mono'>F1T0B1</td><td>+15.75%</td><td>0.76</td><td>-40.90%</td><td>+16.60%</td><td>+12.39%</td><td>0.61</td><td>-25.62%</td><td>290</td><td>90.6%</td></tr><tr><td class='mono'>F1T1B0</td><td>+15.51%</td><td>0.91</td><td>-37.02%</td><td>+13.79%</td><td>+22.77%</td><td>1.21</td><td>-11.77%</td><td>169</td><td>91.9%</td></tr><tr class='hl'><td class='mono'>F1T1B1</td><td>+14.49%</td><td>0.86</td><td>-37.02%</td><td>+13.25%</td><td>+19.68%</td><td>1.08</td><td>-11.77%</td><td>168</td><td>92.0%</td></tr>
 </table>
+</div>
 <p class="small">高亮行 = 现行配置。主策略现行 F1T1B1 全样本年化 15.86% / 夏普 0.86 / 回撤 -28.27%；成长策略现行 F0T1B1 全样本年化 14.49% / 夏普 0.86 / 回撤 -37.02%。</p>
 </section>
 
-<section>
+<section id="s3">
 <h2 class="sec">三、主效应与交互效应分解</h2>
 <div class="grid2">
-<div><h3>主策略：全样本年化效应（pp）</h3><svg viewBox="0 0 540 330" style="width:100%;height:auto;background:#fff"><line x1="325.0" y1="24" x2="325.0" y2="308" stroke="#9aa4b5" stroke-width="1.2"/><rect x="321.9" y="32.1" width="3.1" height="22.7" fill="#1a9c62"/><text x="120" y="47.5" text-anchor="end" font-size="11" fill="#40506b">F 财务过滤</text><text x="316.9" y="47.5" text-anchor="end" font-size="10.5" fill="#1a9c62">-0.02pp</text><rect x="325.0" y="72.7" width="127.4" height="22.7" fill="#d9382e"/><text x="120" y="88.0" text-anchor="end" font-size="11" fill="#40506b">T 择时</text><text x="457.4" y="88.0" text-anchor="start" font-size="10.5" fill="#d9382e">+0.64pp</text><rect x="325.0" y="113.3" width="78.4" height="22.7" fill="#d9382e"/><text x="120" y="128.6" text-anchor="end" font-size="11" fill="#40506b">B 板块中位数</text><text x="408.4" y="128.6" text-anchor="start" font-size="10.5" fill="#d9382e">+0.39pp</text><rect x="325.0" y="153.8" width="36.4" height="22.7" fill="#d9382e"/><text x="120" y="169.2" text-anchor="end" font-size="11" fill="#40506b">F×T</text><text x="366.4" y="169.2" text-anchor="start" font-size="10.5" fill="#d9382e">+0.18pp</text><rect x="153.7" y="194.4" width="171.3" height="22.7" fill="#1a9c62"/><text x="120" y="209.8" text-anchor="end" font-size="11" fill="#40506b">F×B</text><text x="148.7" y="209.8" text-anchor="end" font-size="10.5" fill="#1a9c62">-0.85pp</text><rect x="325.0" y="235.0" width="7.3" height="22.7" fill="#d9382e"/><text x="120" y="250.3" text-anchor="end" font-size="11" fill="#40506b">T×B</text><text x="337.3" y="250.3" text-anchor="start" font-size="10.5" fill="#d9382e">+0.04pp</text><rect x="325.0" y="275.5" width="11.0" height="22.7" fill="#d9382e"/><text x="120" y="290.9" text-anchor="end" font-size="11" fill="#40506b">F×T×B</text><text x="341.0" y="290.9" text-anchor="start" font-size="10.5" fill="#d9382e">+0.05pp</text></svg></div>
-<div><h3>成长策略：全样本年化效应（pp）</h3><svg viewBox="0 0 540 330" style="width:100%;height:auto;background:#fff"><line x1="325.0" y1="24" x2="325.0" y2="308" stroke="#9aa4b5" stroke-width="1.2"/><rect x="153.7" y="32.1" width="171.3" height="22.7" fill="#1a9c62"/><text x="120" y="47.5" text-anchor="end" font-size="11" fill="#40506b">F 财务过滤</text><text x="148.7" y="47.5" text-anchor="end" font-size="10.5" fill="#1a9c62">-3.81pp</text><rect x="253.4" y="72.7" width="71.6" height="22.7" fill="#1a9c62"/><text x="120" y="88.0" text-anchor="end" font-size="11" fill="#40506b">T 择时</text><text x="248.4" y="88.0" text-anchor="end" font-size="10.5" fill="#1a9c62">-1.59pp</text><rect x="296.1" y="113.3" width="28.9" height="22.7" fill="#1a9c62"/><text x="120" y="128.6" text-anchor="end" font-size="11" fill="#40506b">B 板块中位数</text><text x="291.1" y="128.6" text-anchor="end" font-size="10.5" fill="#1a9c62">-0.64pp</text><rect x="325.0" y="153.8" width="21.7" height="22.7" fill="#d9382e"/><text x="120" y="169.2" text-anchor="end" font-size="11" fill="#40506b">F×T</text><text x="351.7" y="169.2" text-anchor="start" font-size="10.5" fill="#d9382e">+0.48pp</text><rect x="283.0" y="194.4" width="42.0" height="22.7" fill="#1a9c62"/><text x="120" y="209.8" text-anchor="end" font-size="11" fill="#40506b">F×B</text><text x="278.0" y="209.8" text-anchor="end" font-size="10.5" fill="#1a9c62">-0.93pp</text><rect x="325.0" y="235.0" width="1.7" height="22.7" fill="#d9382e"/><text x="120" y="250.3" text-anchor="end" font-size="11" fill="#40506b">T×B</text><text x="331.7" y="250.3" text-anchor="start" font-size="10.5" fill="#d9382e">+0.04pp</text><rect x="325.0" y="275.5" width="12.3" height="22.7" fill="#d9382e"/><text x="120" y="290.9" text-anchor="end" font-size="11" fill="#40506b">F×T×B</text><text x="342.3" y="290.9" text-anchor="start" font-size="10.5" fill="#d9382e">+0.27pp</text></svg></div>
+<div class="chartbox"><h3>主策略：全样本年化效应（pp）</h3><svg viewBox="0 0 540 330" style="width:100%;height:auto;background:#FAF7ED"><line x1="325.0" y1="24" x2="325.0" y2="308" stroke="#B8AF99" stroke-width="1.2"/><rect x="321.9" y="32.1" width="3.1" height="22.7" fill="#1F6B52"/><text x="120" y="47.5" text-anchor="end" font-size="11" fill="#4B473D">F 财务过滤</text><text x="316.9" y="47.5" text-anchor="end" font-size="10.5" fill="#1F6B52">-0.02pp</text><rect x="325.0" y="72.7" width="127.4" height="22.7" fill="#B53227"/><text x="120" y="88.0" text-anchor="end" font-size="11" fill="#4B473D">T 择时</text><text x="457.4" y="88.0" text-anchor="start" font-size="10.5" fill="#B53227">+0.64pp</text><rect x="325.0" y="113.3" width="78.4" height="22.7" fill="#B53227"/><text x="120" y="128.6" text-anchor="end" font-size="11" fill="#4B473D">B 板块中位数</text><text x="408.4" y="128.6" text-anchor="start" font-size="10.5" fill="#B53227">+0.39pp</text><rect x="325.0" y="153.8" width="36.4" height="22.7" fill="#B53227"/><text x="120" y="169.2" text-anchor="end" font-size="11" fill="#4B473D">F×T</text><text x="366.4" y="169.2" text-anchor="start" font-size="10.5" fill="#B53227">+0.18pp</text><rect x="153.7" y="194.4" width="171.3" height="22.7" fill="#1F6B52"/><text x="120" y="209.8" text-anchor="end" font-size="11" fill="#4B473D">F×B</text><text x="148.7" y="209.8" text-anchor="end" font-size="10.5" fill="#1F6B52">-0.85pp</text><rect x="325.0" y="235.0" width="7.3" height="22.7" fill="#B53227"/><text x="120" y="250.3" text-anchor="end" font-size="11" fill="#4B473D">T×B</text><text x="337.3" y="250.3" text-anchor="start" font-size="10.5" fill="#B53227">+0.04pp</text><rect x="325.0" y="275.5" width="11.0" height="22.7" fill="#B53227"/><text x="120" y="290.9" text-anchor="end" font-size="11" fill="#4B473D">F×T×B</text><text x="341.0" y="290.9" text-anchor="start" font-size="10.5" fill="#B53227">+0.05pp</text></svg></div>
+<div class="chartbox"><h3>成长策略：全样本年化效应（pp）</h3><svg viewBox="0 0 540 330" style="width:100%;height:auto;background:#FAF7ED"><line x1="325.0" y1="24" x2="325.0" y2="308" stroke="#B8AF99" stroke-width="1.2"/><rect x="153.7" y="32.1" width="171.3" height="22.7" fill="#1F6B52"/><text x="120" y="47.5" text-anchor="end" font-size="11" fill="#4B473D">F 财务过滤</text><text x="148.7" y="47.5" text-anchor="end" font-size="10.5" fill="#1F6B52">-3.81pp</text><rect x="253.4" y="72.7" width="71.6" height="22.7" fill="#1F6B52"/><text x="120" y="88.0" text-anchor="end" font-size="11" fill="#4B473D">T 择时</text><text x="248.4" y="88.0" text-anchor="end" font-size="10.5" fill="#1F6B52">-1.59pp</text><rect x="296.1" y="113.3" width="28.9" height="22.7" fill="#1F6B52"/><text x="120" y="128.6" text-anchor="end" font-size="11" fill="#4B473D">B 板块中位数</text><text x="291.1" y="128.6" text-anchor="end" font-size="10.5" fill="#1F6B52">-0.64pp</text><rect x="325.0" y="153.8" width="21.7" height="22.7" fill="#B53227"/><text x="120" y="169.2" text-anchor="end" font-size="11" fill="#4B473D">F×T</text><text x="351.7" y="169.2" text-anchor="start" font-size="10.5" fill="#B53227">+0.48pp</text><rect x="283.0" y="194.4" width="42.0" height="22.7" fill="#1F6B52"/><text x="120" y="209.8" text-anchor="end" font-size="11" fill="#4B473D">F×B</text><text x="278.0" y="209.8" text-anchor="end" font-size="10.5" fill="#1F6B52">-0.93pp</text><rect x="325.0" y="235.0" width="1.7" height="22.7" fill="#B53227"/><text x="120" y="250.3" text-anchor="end" font-size="11" fill="#4B473D">T×B</text><text x="331.7" y="250.3" text-anchor="start" font-size="10.5" fill="#B53227">+0.04pp</text><rect x="325.0" y="275.5" width="12.3" height="22.7" fill="#B53227"/><text x="120" y="290.9" text-anchor="end" font-size="11" fill="#4B473D">F×T×B</text><text x="342.3" y="290.9" text-anchor="start" font-size="10.5" fill="#B53227">+0.27pp</text></svg></div>
 </div>
 <h3>主策略效应明细</h3>
+<div class="tscroll">
 <table>
-<tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr>
+<thead><tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr></thead>
 <tr><td>全样本·年化</td><td>主效应 F 财务过滤</td><td class='neg'>-0.02pp</td></tr><tr><td>全样本·年化</td><td>主效应 T 择时</td><td class='pos'>+0.64pp</td></tr><tr><td>全样本·年化</td><td>主效应 B 板块中位数</td><td class='pos'>+0.39pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 F×T</td><td class='pos'>+0.18pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 F×B</td><td class='neg'>-0.85pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 T×B</td><td class='pos'>+0.04pp</td></tr><tr><td>全样本·年化</td><td>三阶交互 F×T×B</td><td class='pos'>+0.05pp</td></tr><tr><td>全样本·夏普</td><td>主效应 F 财务过滤</td><td class='neg'>-0.003</td></tr><tr><td>全样本·夏普</td><td>主效应 T 择时</td><td class='pos'>+0.044</td></tr><tr><td>全样本·夏普</td><td>主效应 B 板块中位数</td><td class='pos'>+0.013</td></tr><tr><td>全样本·夏普</td><td>二阶交互 F×T</td><td class='pos'>+0.009</td></tr><tr><td>全样本·夏普</td><td>二阶交互 F×B</td><td class='neg'>-0.037</td></tr><tr><td>全样本·夏普</td><td>二阶交互 T×B</td><td class='pos'>+0.004</td></tr><tr><td>全样本·夏普</td><td>三阶交互 F×T×B</td><td class='pos'>+0.002</td></tr>
 <tr><td>样本外·年化</td><td>主效应 F 财务过滤</td><td class='pos'>+1.11pp</td></tr><tr><td>样本外·年化</td><td>主效应 T 择时</td><td class='neg'>-0.15pp</td></tr><tr><td>样本外·年化</td><td>主效应 B 板块中位数</td><td class='pos'>+0.61pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 F×T</td><td class='pos'>+0.80pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 F×B</td><td class='neg'>-0.31pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 T×B</td><td class='neg'>-0.00pp</td></tr><tr><td>样本外·年化</td><td>三阶交互 F×T×B</td><td class='pos'>+0.00pp</td></tr><tr><td>样本外·夏普</td><td>主效应 F 财务过滤</td><td class='pos'>+0.056</td></tr><tr><td>样本外·夏普</td><td>主效应 T 择时</td><td class='pos'>+0.006</td></tr><tr><td>样本外·夏普</td><td>主效应 B 板块中位数</td><td class='pos'>+0.030</td></tr><tr><td>样本外·夏普</td><td>二阶交互 F×T</td><td class='pos'>+0.041</td></tr><tr><td>样本外·夏普</td><td>二阶交互 F×B</td><td class='neg'>-0.014</td></tr><tr><td>样本外·夏普</td><td>二阶交互 T×B</td><td class='pos'>+0.001</td></tr><tr><td>样本外·夏普</td><td>三阶交互 F×T×B</td><td class='neg'>-0.000</td></tr>
 </table>
+</div>
 <h3>成长策略效应明细</h3>
+<div class="tscroll">
 <table>
-<tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr>
+<thead><tr><th>区间与指标</th><th>效应项</th><th>数值（年化 pp / 夏普点）</th></tr></thead>
 <tr><td>全样本·年化</td><td>主效应 F 财务过滤</td><td class='neg'>-3.81pp</td></tr><tr><td>全样本·年化</td><td>主效应 T 择时</td><td class='neg'>-1.59pp</td></tr><tr><td>全样本·年化</td><td>主效应 B 板块中位数</td><td class='neg'>-0.64pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 F×T</td><td class='pos'>+0.48pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 F×B</td><td class='neg'>-0.93pp</td></tr><tr><td>全样本·年化</td><td>二阶交互 T×B</td><td class='pos'>+0.04pp</td></tr><tr><td>全样本·年化</td><td>三阶交互 F×T×B</td><td class='pos'>+0.27pp</td></tr><tr><td>全样本·夏普</td><td>主效应 F 财务过滤</td><td class='neg'>-0.151</td></tr><tr><td>全样本·夏普</td><td>主效应 T 择时</td><td class='pos'>+0.104</td></tr><tr><td>全样本·夏普</td><td>主效应 B 板块中位数</td><td class='neg'>-0.029</td></tr><tr><td>全样本·夏普</td><td>二阶交互 F×T</td><td class='neg'>-0.017</td></tr><tr><td>全样本·夏普</td><td>二阶交互 F×B</td><td class='neg'>-0.037</td></tr><tr><td>全样本·夏普</td><td>二阶交互 T×B</td><td class='neg'>-0.011</td></tr><tr><td>全样本·夏普</td><td>三阶交互 F×T×B</td><td class='pos'>+0.001</td></tr>
 <tr><td>样本外·年化</td><td>主效应 F 财务过滤</td><td class='neg'>-5.44pp</td></tr><tr><td>样本外·年化</td><td>主效应 T 择时</td><td class='pos'>+5.56pp</td></tr><tr><td>样本外·年化</td><td>主效应 B 板块中位数</td><td class='neg'>-0.81pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 F×T</td><td class='pos'>+3.65pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 F×B</td><td class='neg'>-4.37pp</td></tr><tr><td>样本外·年化</td><td>二阶交互 T×B</td><td class='neg'>-1.15pp</td></tr><tr><td>样本外·年化</td><td>三阶交互 F×T×B</td><td class='pos'>+1.92pp</td></tr><tr><td>样本外·夏普</td><td>主效应 F 财务过滤</td><td class='neg'>-0.204</td></tr><tr><td>样本外·夏普</td><td>主效应 T 择时</td><td class='pos'>+0.431</td></tr><tr><td>样本外·夏普</td><td>主效应 B 板块中位数</td><td class='neg'>-0.037</td></tr><tr><td>样本外·夏普</td><td>二阶交互 F×T</td><td class='pos'>+0.104</td></tr><tr><td>样本外·夏普</td><td>二阶交互 F×B</td><td class='neg'>-0.157</td></tr><tr><td>样本外·夏普</td><td>二阶交互 T×B</td><td class='neg'>-0.045</td></tr><tr><td>样本外·夏普</td><td>三阶交互 F×T×B</td><td class='pos'>+0.044</td></tr>
 </table>
+</div>
 <p class="src">效应值解读：如「二阶交互 F×B = -0.85%」表示在启用同板块中位数规则时，财务过滤的平均边际收益比使用全市场中位数时低 0.85 个百分点。完整样本内/样本外、年化/夏普分解见 <code>results/interaction_check/effects_main.csv</code> 与 <code>effects_growth.csv</code>。</p>
 </section>
 
-<section>
+<section id="s4">
 <h2 class="sec">四、主效应与交互效应的显著性（Newey-West）</h2>
 <p>将 8 个组合的日收益线性组合为各效应对比序列（主效应=另两因素全平均；二阶交互=某因素边际效应在另一因素两水平之差；三阶交互=F×T 对比在 B=1 与 B=0 下之差），对日均值差做 Newey-West(lag=10) t 检验以处理 10 日持有重叠；年化差 = 日均差 × 242。* 表示 |t|≥1.64（10% 边缘），** 表示 |t|≥1.96（5% 显著）。</p>
 <h3>主策略（全A Top10 · crash 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
-<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<thead><tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr></thead>
 <tr><td>F 财务过滤</td><td class='pos'>+0.00pp</td><td>+0.00</td><td class='neg'>-0.22pp</td><td>-0.21</td><td class='pos'>+0.91pp</td><td>+0.69</td></tr><tr><td>T 择时</td><td class='pos'>+0.46pp</td><td>+0.43</td><td class='pos'>+0.62pp</td><td>+0.51</td><td class='neg'>-0.19pp</td><td>-0.09</td></tr><tr><td>B 板块中位数</td><td class='pos'>+0.36pp</td><td>+0.47</td><td class='pos'>+0.32pp</td><td>+0.33</td><td class='pos'>+0.52pp</td><td>+1.31</td></tr><tr><td>F×T</td><td class='pos'>+0.15pp</td><td>+1.00</td><td class='pos'>+0.01pp</td><td>+0.16</td><td class='pos'>+0.69pp</td><td>+1.07</td></tr><tr><td>F×B</td><td class='neg'>-0.74pp</td><td>-1.47</td><td class='neg'>-0.86pp</td><td>-1.38</td><td class='neg'>-0.28pp</td><td>-0.79</td></tr><tr><td>T×B</td><td class='pos'>+0.02pp</td><td>+0.07</td><td class='pos'>+0.02pp</td><td>+0.07</td><td class='pos'>+0.00pp</td><td>+0.00</td></tr><tr><td>F×T×B</td><td class='pos'>+0.05pp</td><td>+0.86</td><td class='pos'>+0.06pp</td><td>+0.86</td><td class='neg'>-0.00pp</td><td>-0.00</td></tr>
 </table>
+</div>
 <h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<div class="tscroll">
 <table>
-<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
-<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<thead><tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr></thead>
 <tr><td>F 财务过滤</td><td class='neg'>-3.30pp</td><td>-2.16**</td><td class='neg'>-2.96pp</td><td>-1.67*</td><td class='neg'>-4.67pp</td><td>-1.69*</td></tr><tr><td>T 择时</td><td class='neg'>-2.35pp</td><td>-0.67</td><td class='neg'>-3.77pp</td><td>-0.95</td><td class='pos'>+3.40pp</td><td>+0.44</td></tr><tr><td>B 板块中位数</td><td class='neg'>-0.55pp</td><td>-0.99</td><td class='neg'>-0.51pp</td><td>-0.80</td><td class='neg'>-0.71pp</td><td>-0.66</td></tr><tr><td>F×T</td><td class='pos'>+0.38pp</td><td>+0.44</td><td class='neg'>-0.36pp</td><td>-0.39</td><td class='pos'>+3.39pp</td><td>+1.43</td></tr><tr><td>F×B</td><td class='neg'>-0.83pp</td><td>-1.38</td><td class='neg'>-0.11pp</td><td>-0.45</td><td class='neg'>-3.77pp</td><td>-1.32</td></tr><tr><td>T×B</td><td class='pos'>+0.06pp</td><td>+0.14</td><td class='pos'>+0.29pp</td><td>+0.63</td><td class='neg'>-0.90pp</td><td>-1.11</td></tr><tr><td>F×T×B</td><td class='pos'>+0.25pp</td><td>+0.56</td><td class='neg'>-0.14pp</td><td>-0.38</td><td class='pos'>+1.80pp</td><td>+1.11</td></tr>
 </table>
+</div>
 <p class="small">统计判读：<b>没有任一二阶交互在 5% 水平显著</b>。主策略 F×B 是点估计最大的交互（-0.85%，t = -1.47，仅接近 10% 边缘）；成长策略财务过滤主效应显著为负（t = -2.16），其 F×B 交互（t = -1.38）与样本外 F×T（t = +1.43）均不显著。三阶交互在两套策略中都很小（t = +0.86 / +0.56）。</p>
 </section>
 
-<section>
+<section id="s5">
 <h2 class="sec">五、交互机制解读</h2>
 <h3>1. 主策略：财务过滤与板块中位数互相抵消，但与择时样本外互补</h3>
 <ul>
@@ -138,14 +232,16 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </ul>
 <h3>3. 三阶交互与统计显著性</h3>
 <p>主策略 F×T×B = +0.05%、成长策略 +0.27%，均远小于二阶 F×B，说明三项规则的作用基本可由「主效应 + 一个 F×B 交互」解释，无需担心复杂的三重耦合。</p>
+<div class="tscroll">
 <table>
-<tr><th>策略</th><th>对照组合</th><th>关闭项</th><th>日收益差（现行−对照）</th><th>NW(10) t 值</th><th>显著性</th></tr>
+<thead><tr><th>策略</th><th>对照组合</th><th>关闭项</th><th>日收益差（现行−对照）</th><th>NW(10) t 值</th><th>显著性</th></tr></thead>
 <tr><td>主策略</td><td class='mono'>F0T1B1</td><td>关闭财务过滤</td><td class='neg'>-0.12bp</td><td>-0.29</td><td>不显著</td></tr><tr><td>主策略</td><td class='mono'>F1T0B1</td><td>关闭择时</td><td class='pos'>+0.23bp</td><td>+0.50</td><td>不显著</td></tr><tr><td>主策略</td><td class='mono'>F1T1B0</td><td>关闭板块中位数</td><td class='pos'>+0.00bp</td><td>+0.01</td><td>不显著</td></tr><tr><td>主策略</td><td class='mono'>F0T0B0</td><td>三项全关</td><td class='pos'>+0.35bp</td><td>+0.54</td><td>不显著</td></tr><tr><td>成长策略</td><td class='mono'>F0T1B1</td><td>关闭财务过滤</td><td class='neg'>-1.43bp</td><td>-2.22</td><td>显著</td></tr><tr><td>成长策略</td><td class='mono'>F1T0B1</td><td>关闭择时</td><td class='neg'>-0.85bp</td><td>-0.59</td><td>不显著</td></tr><tr><td>成长策略</td><td class='mono'>F1T1B0</td><td>关闭板块中位数</td><td class='neg'>-0.36bp</td><td>-1.29</td><td>不显著</td></tr><tr><td>成长策略</td><td class='mono'>F0T0B0</td><td>三项全关</td><td class='neg'>-2.54bp</td><td>-1.57</td><td>不显著</td></tr>
 </table>
+</div>
 <p class="small">主策略三项规则均无法在年化收益上达到 5% 统计显著（|t| &lt; 0.6），其价值更多体现在尾部回撤与样本外稳定性；成长策略财务过滤的负向影响统计显著（t = -2.22）。</p>
 </section>
 
-<section>
+<section id="s6">
 <h2 class="sec">六、结论与配置建议</h2>
 <div class="warn">
 <ul>
