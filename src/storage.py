@@ -488,6 +488,7 @@ class DataStore:
             'CAST(update_date AS DATE) AS update_date, CAST(source AS VARCHAR) AS source '
             'FROM _fin'
         )
+        print('  [diag] financials out dtypes:/x27, out.dtypes.to_dict(), flush=True)
         con.register('_fin', out)
         try:
             if replace_all:
