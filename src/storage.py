@@ -365,7 +365,13 @@ class DataStore:
             actual.setdefault(t, []).append((c, _norm_type(ty)))
         issues = []
         for t, want in EXPECTED_SCHEMA.items():
-            got = actual.get(t, [])
+            if t not in actual:
+                # factor_panel 为可重建派生表，允许缺失（云端每次会主动清理）
+                if t == 'factor_panel':
+                    continue
+                issues.append(f'缺少表 {t}')
+                continue
+            got = actual[t]
             # factor_panel 的因子列为动态添加，仅校验前两列固定 ID 列
             if t == 'factor_panel':
                 got = got[:len(want)]
@@ -1725,7 +1731,12 @@ class DataStore:
         )
         if not is_empty:
             have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
+            # factor_panel 为可重建派生表，云端每次会主动清理，仅对现存表校验索引
+            checked_idx = 0
             for name, table, _ in _INDEXES:
+                if not self.has_table(table, con):
+                    continue
+                checked_idx += 1
                 if name not in have_idx:
                     issues.append(f'缺少索引 {name} ({table})')
             for table, key in (('bars', 'bars_rows'), ('financials', 'financials_rows')):
@@ -1748,7 +1759,7 @@ class DataStore:
         if issues:
             raise RuntimeError('存储校验失败：\n' + '\n'.join(issues))
         if verbose:
-            scope = '空库结构' if is_empty else f'索引 {len(_INDEXES)} 个，行数与日期一致'
+            scope = '空库结构' if is_empty else f'索引 {checked_idx} 个，行数与日期一致'
             print(f'存储校验通过：schema v{cur} / {fp}，{scope}')
         return report
 
