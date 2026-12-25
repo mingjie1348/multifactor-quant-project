@@ -256,7 +256,7 @@ tbody tr:hover{{background:#f9fbff}}.pos{{color:var(--red);font-weight:600}}.neg
 <header>
 <h1>PIT 财务场景化检验：扣非净利润 · 经营现金流 · ROE 阈值</h1>
 <p>数据区间 {esc(S['data_range'][0])} ~ {esc(S['data_range'][1])} · {S['n_rebal']} 个调仓日 · 10 日调仓/持有 · T+1 开盘成交 · 含双边成本</p>
-<p>严格 PIT：公告日 notice_date &lt; 信号日 T 生效（取业绩报表/扣非/现金流三接口较晚公告日）；行业取 industry_history.start_date 时点映射；市值取 T 日盘后总市值</p>
+<p>严格 PIT：公告日 notice_date &lt; 信号日 T 生效（统一取业绩报表 <code>RPT_LICO_FN_CPD</code> 的真实 <code>NOTICE_DATE</code>；扩展接口公告日实为数据更新日期，不用于 PIT 判定）；行业取 industry_history.start_date 时点映射；市值取 T 日盘后总市值</p>
 </header>
 <div class="kpis">
 <div class="kpi"><div class="l">扩展财报覆盖</div><div class="v">{diag['S7_scenario'].get('has_fin', np.nan)*100:.1f}%</div><div class="s">扣非与经营现金流按 (代码,报告期) 回填</div></div>
@@ -270,9 +270,9 @@ tbody tr:hover{{background:#f9fbff}}.pos{{color:var(--red);font-weight:600}}.neg
 <ul>
 <li><b>扣非归母净利润</b> <code>DEDUCT_PARENT_NETPROFIT</code>（<code>RPT_DMSK_FN_INCOME</code>）→ 衍生 <code>扣非占比 = 扣非归母 / 归母净利润</code>，识别一次性损益与补贴依赖；</li>
 <li><b>经营活动现金流净额</b> <code>NETCASH_OPERATE</code>（<code>RPT_DMSK_FN_CASHFLOW</code>）→ 衍生 <code>现金含量 = 经营现金流 / 归母净利润</code>，衡量利润兑现质量；</li>
-<li>三个接口的公告日取 <b>max</b> 作为该期财报生效日，保证扣非与现金流均已披露，杜绝前视；行业按 <code>industry_history.start_date</code> 时点映射，市值用信号日 T 盘后总市值。</li>
+<li>扩展接口的 <code>NOTICE_DATE</code> 实为数据更新日期（实测普遍晚于首次公告约一年），不能作为 PIT 生效日；生效公告日统一沿用基础业绩报表的真实公告日，杜绝前视；行业按 <code>industry_history.start_date</code> 时点映射，市值用信号日 T 盘后总市值。</li>
 </ul>
-<p class="small">存储层 DuckDB <code>financials</code> 表新增 <code>deduct_net_profit</code>、<code>operate_cashflow</code> 两列（旧库幂等 ALTER 兼容）；<code>src/data_loader.py</code> 的增量更新同步拉取扩展接口。</p>
+<p class="small">存储层 DuckDB <code>financials</code> 表按 schema v2 扩展 <code>deduct_net_profit</code>、<code>operate_cashflow</code> 两列（旧 v1 库经受控迁移重建）；<code>src/data_loader.py</code> 的增量更新同步拉取扩展接口。</p>
 </section>
 
 <section><h2>二、场景化阈值表（行业基准 × 市值修正）</h2>
@@ -314,10 +314,10 @@ tbody tr:hover{{background:#f9fbff}}.pos{{color:var(--red);font-weight:600}}.neg
 
 <section><h2>七、结论与建议</h2>
 <div class="concl"><ul>
-<li><b>唯一稳定增量的财务维度是「现金含量」而非扣非/高 ROE。</b>S3_cash（在现行规则上加 <code>经营现金流/归母净利润 ≥ 30%</code>，金融豁免）主策略全样本 <b>{pct(s3['annual_return'])}</b>（现行 {pct(b['annual_return'])}，NW t={num(nw3)}），样本内 {pct(s3['IS_annual'])} vs {pct(b['IS_annual'])}，样本外 <b>{pct(s3['OOS_annual'],1,False)}</b> vs {pct(b['OOS_annual'],1,False)}（+{abs(s3['OOS_annual']-b['OOS_annual'])*100:.2f}pp），样本外夏普 {num(s3['OOS_sharpe'])} vs {num(b['OOS_sharpe'])}，回撤也从 {pct(b['max_drawdown'])} 收窄至 {pct(s3['max_drawdown'])}；有效调仓期数 299 vs 303，几乎不损失交易机会。相对比率（现金含量）比经营现金流绝对正负更有信息量：要求「三正」的 S12_all_pos 反而降至 {pct(m['S12_all_pos']['annual_return'])}。</li>
-<li><b>扣非占比与高 ROE 分档阈值对该策略为负贡献。</b>S2_deduct 全样本 {pct(m['S2_deduct']['annual_return'])}（NW t={num(S['strategies']['main']['nw_vs_base']['S2_deduct']['t_nw10'])}）；行业×市值完整场景 S7 为 {pct(s7['annual_return'])}（NW t={num(nw7)}），虽样本外 {pct(s7['OOS_annual'],1,False)} 优于现行 {pct(b['OOS_annual'],1,False)}，但样本内 {pct(s7['IS_annual'])} 拖累显著。严格场景把股票池压到可交易池的 {pct(diag['S7_scenario'].get('pool_pass',np.nan),1,False)}，偏向大盘/价值，其样本外优势主要来自 2024–2026 风格契合，而非可稳定外推的独立 alpha。单独按行业（S5 {pct(m['S5_industry']['annual_return'])}）或按市值（S6 {pct(m['S6_mcap']['annual_return'])}）同样不及简单的 S3_cash。</li>
-<li><b>成长策略：维持关闭财务硬过滤；若必须加约束，用比率规则替代现行 ROE&gt;0。</b>无过滤 S0_none 全样本 {pct(g['S0_none']['annual_return'])}、样本外 {pct(g['S0_none']['OOS_annual'],1,False)}，相对现行 S1_base 的 NW t={num(S['strategies']['growth']['nw_vs_base']['S0_none']['t_nw10'])}；完整场景 S7 降至 {pct(g7['annual_return'])}。但在有过滤的变体中，S3_cash（{pct(g['S3_cash']['annual_return'])}，回撤 {pct(g['S3_cash']['max_drawdown'])}）与 S13_flag_tier（{pct(g['S13_flag_tier']['annual_return'])}，回撤 {pct(g['S13_flag_tier']['max_drawdown'])}）均显著优于现行 ROE&gt;0（回撤 {pct(gb['max_drawdown'])}），说明「现金含量/分档排雷」比「ROE 为正」更适合成长池风控。</li>
-<li><b>落地建议：</b>主策略建议将 PIT 财务过滤升级为 <code>ROE&gt;0 且归母净利润&gt;0 且 现金含量≥30%（金融豁免）</code>（S3_cash），暂不引入扣非占比与高 ROE 分档；若需要披露扣非字段作为排雷监控，可单独观察「扣非净利润为负」的股票而不作为硬性剔除。成长策略维持 <code>GROWTH_FIN_CFG.enabled=False</code>，仅在合规要求下启用 S13_flag_tier。注意 S3_cash 相对现行的 NW t={num(nw3)} 未达 5% 显著水平，样本外优势含风格成分，建议配合行业/市值暴露监控使用。</li>
+<li><b>主策略现行 F1（ROE&gt;0 且非亏损）在 14 个场景中仍是全样本最优基准，没有任何额外财务规则能稳定跑赢它。</b>完全不过滤的 S0_none 全样本 {pct(m['S0_none']['annual_return'])}，与现行 {pct(b['annual_return'])} 的 NW t={num(S['strategies']['main']['nw_vs_base']['S0_none']['t_nw10'])}（不显著），但样本外由 {pct(b['OOS_annual'],1,False)} 降至 {pct(m['S0_none']['OOS_annual'],1,False)}；其余场景全样本年化均低于现行：S3_cash {pct(s3['annual_return'])}（NW t={num(nw3)}）、S2_deduct {pct(m['S2_deduct']['annual_return'])}（t={num(S['strategies']['main']['nw_vs_base']['S2_deduct']['t_nw10'])}）、完整场景 S7 {pct(s7['annual_return'])}（t={num(nw7)}）。样本外最高的 S4_unified（{pct(m['S4_unified']['OOS_annual'],1,False)}）与 S7（{pct(s7['OOS_annual'],1,False)}）均以样本内大幅收缩为代价（IS {pct(m['S4_unified']['IS_annual'])} / {pct(s7['IS_annual'])}），不宜外推。</li>
+<li><b>公告日口径修复后，现金含量规则（S3_cash）不再具备「优于现行」的证据。</b>主策略全样本 {pct(s3['annual_return'])} vs 现行 {pct(b['annual_return'])}（{abs(s3['annual_return']-b['annual_return'])*100:.2f}pp 落后，NW t={num(nw3)}），最大回撤 {pct(s3['max_drawdown'])} vs {pct(b['max_drawdown'])} 略深；仅样本外 {pct(s3['OOS_annual'],1,False)} vs {pct(b['OOS_annual'],1,False)}（+{abs(s3['OOS_annual']-b['OOS_annual'])*100:.2f}pp，OOS 夏普 {num(s3['OOS_sharpe'])} vs {num(b['OOS_sharpe'])}）略高，统计不显著，且高度集中在近三年防御风格。扣非占比、行业/市值分档、组合场景的负贡献更明显（NW t 均 ≤ −1.77）。</li>
+<li><b>成长策略：继续关闭财务硬过滤的证据最强；若合规必须加约束，用 S3_cash 或 S13 作回撤控制而非收益增强。</b>无过滤 S0_none 全样本 {pct(g['S0_none']['annual_return'])}、样本外 {pct(g['S0_none']['OOS_annual'],1,False)}，相对现行 S1_base 的 NW t={num(S['strategies']['growth']['nw_vs_base']['S0_none']['t_nw10'])}；完整场景 S7 降至 {pct(g7['annual_return'])}。在有过滤的变体中，S3_cash（{pct(g['S3_cash']['annual_return'])}，回撤 {pct(g['S3_cash']['max_drawdown'])}）与 S13_flag_tier（{pct(g['S13_flag_tier']['annual_return'])}，回撤 {pct(g['S13_flag_tier']['max_drawdown'])}）收益仍低于现行（{pct(gb['annual_return'])}），但最大回撤显著更浅（现行 {pct(gb['max_drawdown'])}），可作为合规下的回撤约束选项。</li>
+<li><b>落地建议：</b>主策略维持现行 F1（<code>ROE&gt;0 且归母净利润&gt;0</code>），<b>不建议</b>切换为 S3_cash/扣非/完整场景；成长策略维持 <code>GROWTH_FIN_CFG.enabled=False</code>。扩展字段与场景化能力保留为监控与研究入口（例如单独观察扣非为负、现金流与利润背离的个股），不作为硬性剔除升级默认策略。所有场景相对现行的 NW t 均未达 5% 显著，任何切换都缺乏统计依据。</li>
 </ul></div>
 <p class="small">局限：免费东方财富接口仅提供最新披露口径快照，历史更正稿未单独留存；扣非与现金流仅覆盖 2010 年起；2013–2026 样本覆盖的风格周期有限；阈值基于经济先验设定，虽未在样本外调参，但多场景比较仍存在多重检验偏差。</p>
 </section>

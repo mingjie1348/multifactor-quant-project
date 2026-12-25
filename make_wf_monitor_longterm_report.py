@@ -86,6 +86,9 @@ def main():
     # 上限与收缩（单维扫描）
     cap_rows = sorted([r for r in MR if r['tag'] == 'scan_cap'], key=lambda r: r['max_weight'])
     shr_rows = sorted([r for r in MR if r['tag'] == 'scan_shrink'], key=lambda r: r['shrink'])
+    c125 = next(r for r in cap_rows if abs(r['max_weight'] - 0.125) < 1e-9)
+    c015 = next((r for r in cap_rows if abs(r['max_weight'] - 0.15) < 1e-9), c125)
+    c020 = next(r for r in cap_rows if abs(r['max_weight'] - 0.20) < 1e-9)
     cap_table = table(
         ['单因子上限', '全样本年化', '夏普', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', '年度超额胜率', 'NW t'],
         [{'单因子上限': (f'<b>{r["max_weight"]:.3f}</b>' if r['key'] == mb else f'{r["max_weight"]:.3f}'),
@@ -236,9 +239,10 @@ footer{{border-top:1.5px solid var(--ink);font-size:11.5px;color:var(--ink-3);pa
 <p>把评估从 2016 前移到 2013、把回看窗口扩到 144 期（约 12 年）、并把滚动胜率拉长到 3 年与 5 年后，
 现行主策略 <b>{mb}</b>（全样本 {pct(m0['annual_return'])}，夏普 {num(m0['sharpe'])}，
 3 年/5 年滚动跑赢等权 {pct(m0.get('r3y_win_vs_bench'),1)} / {pct(m0.get('r5y_win_vs_bench'),1)}）
-仍是最优的稳健选择之一。<b>三个新发现</b>：① 回看窗口拉长到 60 期以上出现统计显著的收益衰减
-（W96/W120/W144 相对基线 NW t={num(row_of(MR,'W96_C0.250_S0.00').get('t_nw10'),2,True)} ~
-{num(row_of(MR,'W144_C0.250_S0.00').get('t_nw10'),2,True)}），长记忆不适合本策略；
+仍是最优的稳健选择之一。<b>三个新发现</b>：① 回看窗口拉长到 48 期以上收益衰减明显
+（W48 / W72 / W96 相对基线 NW t={num(row_of(MR,'W48_C0.250_S0.00').get('t_nw10'),2,True)} /
+{num(row_of(MR,'W72_C0.250_S0.00').get('t_nw10'),2,True)} / {num(row_of(MR,'W96_C0.250_S0.00').get('t_nw10'),2,True)}，
+W120 / W144 仍落后但未达 5% 显著），长记忆不适合本策略；
 ② 主策略收益集中在前半段（2013–19 {pct(m0.get('H1_13_19_ann'))} vs 2020–26 {pct(m0.get('H2_20_26_ann'))}），
 R20–23 制度块超额 {pct(m0.get('R20_23_ex'),2,True)}；
 ③ 成长策略在 C15% 下加入轻度收缩 S0.20 可升至 {pct(row_of(GR,'W36_C0.150_S0.20')['annual_return'])}
@@ -270,13 +274,16 @@ R20–23 制度块超额 {pct(m0.get('R20_23_ex'),2,True)}；
 <section id="s2"><h2 class="sec">02 · 回看窗口：12 → 144 期</h2>
 <p>回看窗口决定 ICIR 估计的「记忆长度」。窗口过短易追噪声，过长则对风格切换反应迟钝。
 从 12 期一路拉到 144 期，现行 36 期（{pct(m0['annual_return'])}）处于全样本年化与有效 ICIR 段
-（{pct(m0.get('ICIR_15_26_ann'))}）的稳健高位；窗口拉长到 60 期以上则出现统计显著的收益衰减，
-W96 / W120 / W144 全样本年化仅 {pct(row_of(MR,'W96_C0.250_S0.00')['annual_return'])} /
-{pct(row_of(MR,'W120_C0.250_S0.00')['annual_return'])} /
-{pct(row_of(MR,'W144_C0.250_S0.00')['annual_return'])}，
-相对基线 NW t 分别为 {num(row_of(MR,'W96_C0.250_S0.00')['t_nw10'],2,True)} /
-{num(row_of(MR,'W120_C0.250_S0.00')['t_nw10'],2,True)} /
-{num(row_of(MR,'W144_C0.250_S0.00')['t_nw10'],2,True)}。
+（{pct(m0.get('ICIR_15_26_ann'))}）的稳健高位；窗口拉长到 48 期以上出现明显衰减：
+W48 / W72 / W96 全样本年化 {pct(row_of(MR,'W48_C0.250_S0.00')['annual_return'])} /
+{pct(row_of(MR,'W72_C0.250_S0.00')['annual_return'])} /
+{pct(row_of(MR,'W96_C0.250_S0.00')['annual_return'])}，
+相对基线 NW t 为 {num(row_of(MR,'W48_C0.250_S0.00')['t_nw10'],2,True)} /
+{num(row_of(MR,'W72_C0.250_S0.00')['t_nw10'],2,True)} /
+{num(row_of(MR,'W96_C0.250_S0.00')['t_nw10'],2,True)}（达 5% 显著）；
+W120 / W144 为 {pct(row_of(MR,'W120_C0.250_S0.00')['annual_return'])} /
+{pct(row_of(MR,'W144_C0.250_S0.00')['annual_return'])}（t 分别为
+{num(row_of(MR,'W120_C0.250_S0.00')['t_nw10'],2,True)} / {num(row_of(MR,'W144_C0.250_S0.00')['t_nw10'],2,True)}，未达显著）。
 长期口径下「记忆过长」比「记忆过短」更伤收益。</p>
 {win_table}
 <h3>3 年滚动年化收益（每 20 交易日采样）</h3>
@@ -289,13 +296,13 @@ W96 / W120 / W144 全样本年化仅 {pct(row_of(MR,'W96_C0.250_S0.00')['annual_
 {cap_table}
 <h3>权重收缩系数 λ（window=36, max_weight=0.25）</h3>
 {shr_table}
-<p>单因子上限放宽到 0.50 / 1.00 时全样本年化 {pct(best_main['annual_return'])}（
-<code>{esc(best_main['key'])}</code>，相对基线 NW t={num(best_main.get('t_nw10'),2,True)}，不显著），
-但 C0.15 及以下明显落后（t={num(row_of(MR,'W36_C0.150_S0.00').get('t_nw10'),2,True)}）；
-现行 C0.25 仍处平台区。收缩系数 λ 一旦大于 0，全样本年化一律降至
+<p>单因子上限各档差异有限：最优为 C0.20 档全样本 {pct(c020['annual_return'])}（NW t={num(c020.get('t_nw10'),2,True)}，较基线 {(c020['annual_return']-m0['annual_return'])*100:+.2f}pp，不显著）；
+C0.15 为 {pct(c015['annual_return'])}（t={num(c015.get('t_nw10'),2,True)}，落后但不显著），C0.125 降至 {pct(c125['annual_return'])}（t={num(c125.get('t_nw10'),2,True)}，显著落后）；
+C0.35 / C0.50 / C1.00 集中在 {pct(min(r['annual_return'] for r in cap_rows if r['max_weight'] >= 0.35))}–{pct(max(r['annual_return'] for r in cap_rows if r['max_weight'] >= 0.35))}（t 均为负、不显著）。
+现行 C0.25 仍处平台区，维持 C0.25。收缩系数 λ 一旦大于 0，全样本年化一律降至
 {pct(min(r['annual_return'] for r in shr_rows))}–{pct(max(r['annual_return'] for r in shr_rows))}
-（NW t={num(max(r['t_nw10'] for r in shr_rows),2,True)} ~ {num(min(r['t_nw10'] for r in shr_rows),2,True)}），
-说明向等权回退会稀释 ICIR 的有效信息，主策略维持 S0。</p>
+（NW t 介于 {num(min(r['t_nw10'] for r in shr_rows),2,True)} ~ {num(max(r['t_nw10'] for r in shr_rows),2,True)}），
+多数档位达显著拖累，说明向等权回退会稀释 ICIR 的有效信息，主策略维持 S0。</p>
 <h3>三维联合网格：3 年滚动胜率最高 8 组</h3>
 {joint_table}
 <p class="small">联合网格覆盖 window∈{{36,60,96,120}} × cap∈{{0.15,0.25,0.50}} × shrink∈{{0,0.25,0.50}}，
@@ -312,7 +319,7 @@ W96 / W120 / W144 全样本年化仅 {pct(row_of(MR,'W96_C0.250_S0.00')['annual_
 （超额 {pct(m0.get('H1_13_19_ex'),2,True)}），后半 2020–26 降至 {pct(m0.get('H2_20_26_ann'))}
 （超额 {pct(m0.get('H2_20_26_ex'),2,True)}），其中 R20–23 是唯一跑输等权的制度块
 （{pct(m0.get('R20_23_ex'),2,True)}）；R24–26 回升至 {pct(m0.get('R24_26_ex'),2,True)}。
-成长策略则更均衡，后半 2020–26 年化 {pct(g0.get('H2_20_26_ann'))} 仍高于前半 {pct(g0.get('H1_13_19_ann'))}。</p>
+成长策略前后半衰减较缓：前半 2013–19 年化 {pct(g0.get('H1_13_19_ann'))}、后半 2020–26 为 {pct(g0.get('H2_20_26_ann'))}，降幅远小于主策略，仍更均衡。</p>
 <h3>主策略基线 14 个年度超额（相对等权基准，百分点）</h3>
 <div class="chartbox">{year_svg}</div>
 <p class="small">年度超额胜率 {pct(m0.get('year_win_vs_bench'),1)}（{sum(1 for y in YEARS if (m0.get(f'EX{y}') or -9)>0)}/{len(YEARS)} 年），

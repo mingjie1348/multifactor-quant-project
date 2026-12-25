@@ -356,6 +356,15 @@ def main():
     cap_full_raw = s3r['annual_return'] - s1r['annual_return']
     cap_full_ind = s3i['annual_return'] - s1i['annual_return']
     cap_full_full = s3f['annual_return'] - s1f['annual_return']
+    _nk = [k for k in nwv if k != 'raw']
+    T_FULL_LO = min(nwv[k]['full']['t'] for k in _nk)
+    T_FULL_HI = max(nwv[k]['full']['t'] for k in _nk)
+    T_OOS_LO = min(nwv[k]['OOS']['t'] for k in _nk)
+    T_OOS_HI = max(nwv[k]['OOS']['t'] for k in _nk)
+    _r2s = [d['r2'] * 100 for k, v in reg.items() if k in ('S1', 'S3')
+            for d in v.values() if isinstance(d, dict) and 'r2' in d]
+    _r2sp = [d['r2'] * 100 for k, v in reg.items() if k == 'spread'
+             for d in v.values() if isinstance(d, dict) and 'r2' in d]
 
     # 风格暴露差异（OOS）
     d_size = float(h_s3['size'] - h_s1['size'])
@@ -390,24 +399,24 @@ code{background:#f1f4f9;border-radius:3px;padding:1px 4px;font-size:12px}
     html_doc = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>S3 样本外优势 · 去掉风格成分重跑</title>
+<title>S3 样本外差异 · 去掉风格成分重跑</title>
 <style>{CSS}</style></head><body><div class="wrap">
 <header>
-<h1>S3 样本外优势 · 去掉风格成分重跑</h1>
+<h1>S3 样本外差异 · 去掉风格成分重跑</h1>
 <p>主策略 S1_base（ROE&gt;0 且非亏损） vs S3_cash（叠加 经营现金流/归母净利润 ≥ 30%，金融豁免）</p>
 <p>2013-01-04 ~ {esc(S['latest_date'])} · 10 日调仓 / 持有 10 日 · T+1 开盘成交 · 含双边成本 · 指标口径与上一版财务场景报告一致</p>
 </header>
 
 <div class="kpis">
 <div class="kpi"><div class="l">原始 · 样本外年化</div><div class="v">{pct(s3r['OOS_annual'],1)} <span style="font-size:13px;font-weight:500">vs {pct(s1r['OOS_annual'],1)}</span></div><div class="s">S3 − S1 = {pct(cap_oos_raw,2,True)} · 全样本 {pct(s3r['annual_return'],1)} vs {pct(s1r['annual_return'],1)}</div></div>
-<div class="kpi"><div class="l">全风格评分中性化重跑 · OOS</div><div class="v">{pct(s3f['OOS_annual'],1)} <span style="font-size:13px;font-weight:500">vs {pct(s1f['OOS_annual'],1)}</span></div><div class="s">S3 − S1 = {pct(cap_oos_full,2,True)} · 与原始优势同量级</div></div>
+<div class="kpi"><div class="l">全风格评分中性化重跑 · OOS</div><div class="v">{pct(s3f['OOS_annual'],1)} <span style="font-size:13px;font-weight:500">vs {pct(s1f['OOS_annual'],1)}</span></div><div class="s">S3 − S1 = {pct(cap_oos_full,2,True)}（原始 {pct(cap_oos_raw,2,True)}），中性化后样本外差值转负</div></div>
 <div class="kpi"><div class="l">收益层风格剥离 · OOS 残差超额</div><div class="v">{pct(resid_nw['OOS']['ann'],2,True)}</div><div class="s">NW t = {num(resid_nw['OOS']['t'])} · 全样本 {pct(resid_nw['full']['ann'],2,True)} (t={num(resid_nw['full']['t'])})</div></div>
 <div class="kpi"><div class="l">风格对 S3−S1 差异的解释力</div><div class="v">R² {num(reg['spread']['full']['r2']*100,1)}% ~ {num(reg['spread']['OOS']['r2']*100,1)}%</div><div class="s">风格回归 spread R²（全样本 ~ OOS）</div></div>
 <div class="kpi"><div class="l">全风格中性化后 · 全样本年化</div><div class="v">{pct(s3f['annual_return'],1)} <span style="font-size:13px;font-weight:500">vs {pct(s1f['annual_return'],1)}</span></div><div class="s">较原始各降 {abs(s3f['annual_return']-s3r['annual_return'])*100:.1f} / {abs(s1f['annual_return']-s1r['annual_return'])*100:.1f}pp：绝对收益高度依赖风格</div></div>
 </div>
 
 <section><h2>一、方法：如何“去掉风格成分”</h2>
-<p>上一版报告指出 S3_cash 的样本外优势 NW t=+0.66 未达显著，并提示“样本外优势含风格成分”。本轮把风格成分显式剥离，从两个层面重跑：</p>
+<p>公告日口径修复后，S3_cash 全样本已落后 S1_base（{pct(s3r['annual_return'])} vs {pct(s1r['annual_return'])}），仅样本外仍有小幅正差（{pct(s3r['OOS_annual'])} vs {pct(s1r['OOS_annual'])}，不显著）。本轮把风格成分显式剥离，从两个层面重跑，检验这一点样本外差异是否来自风格：</p>
 <ul>
 <li><b>收益层（风格剥离）</b>：用日度风格因子多空组合（下表）对 S1 / S3 日收益做时间序列回归（Newey-West lag=10）；
 再用<b>样本内 2013–2023 估计</b>的风格 beta 对收益做对冲：<code>adj = r − β_IS·F</code>（保留常数项 alpha，仅剥离市场+风格 beta），重算年化、夏普、回撤与 <code>S3−S1</code> 残差超额的 NW t。用 IS beta 而非全样本 beta，避免 OOS 前视。</li>
@@ -455,8 +464,8 @@ code{background:#f1f4f9;border-radius:3px;padding:1px 4px;font-size:12px}
 <p class="small">行业组 OOS 差异：消费医药 +{(g3['消费医药']-g1['消费医药'])*100:.1f}pp、中游制造 {(g3['中游制造']-g1['中游制造'])*100:+.1f}pp；市值档几乎相同（大盘 {pct(h_s1['大盘'],1)} vs {pct(h_s3['大盘'],1)}）。</p>
 </section>
 
-<section><h2>三、收益层：风格剥离后，S3 的样本外优势反而略有扩大</h2>
-<p>对 S1、S3 及 S3−S1 日收益差做 <code>MKT + SMB + HML + LVOL + MOM + LIQ + 6 个行业组超额</code> 回归（Newey-West lag=10）：风格因子解释了策略收益波动的 <b>41%~50%</b>，但对 <b>S3−S1 差值仅解释 1.4%~4.1%</b>。</p>
+<section><h2>三、收益层：风格剥离后，S3 的样本外差值略有扩大（仅 OOS）</h2>
+<p>对 S1、S3 及 S3−S1 日收益差做 <code>MKT + SMB + HML + LVOL + MOM + LIQ + 6 个行业组超额</code> 回归（Newey-West lag=10）：风格因子解释了策略收益波动的 <b>{min(_r2s):.0f}%~{max(_r2s):.0f}%</b>，但对 <b>S3−S1 差值仅解释 {min(_r2sp):.1f}%~{max(_r2sp):.1f}%</b>。</p>
 {tbl_reg}
 <div class="grid2">
 <div>
@@ -473,7 +482,7 @@ code{background:#f1f4f9;border-radius:3px;padding:1px 4px;font-size:12px}
 <h3>样本外（2024–2026）S3−S1 累计曲线：原始 vs 风格剥离后残差 vs 风格成分</h3>
 {chart_sp}
 <p class="small">截至 {esc(S['latest_date'])}，OOS 原始 S3−S1 净值累计 {(raw_norm[-1]-1)*100:+.1f}%，风格剥离后残差累计 {(adj_norm[-1]-1)*100:+.1f}%，风格成分累计 {(style_norm[-1]-1)*100:+.1f}%。</p>
-<p><b>结论：</b>去掉风格成分并没有抹掉 S3 的样本外优势——残差超额反而由原始 {pct(raw_nw['OOS']['ann'],2,True)} 扩大至 {pct(resid_nw['OOS']['ann'],2,True)}（NW t={num(resid_nw['OOS']['t'])}），全样本残差 {pct(resid_nw['full']['ann'],2,True)}（t={num(resid_nw['full']['t'])}）。风格不是 S3 相对 S1 增量的来源，反而是小幅拖累项（S3−S1 风格成分 OOS {pct(comp_diff['OOS'],2,True)}）。</p>
+<p><b>结论：</b>去掉风格成分后，S3 的样本外差值反而扩大——残差超额由原始 {pct(raw_nw['OOS']['ann'],2,True)} 升至 {pct(resid_nw['OOS']['ann'],2,True)}（NW t={num(resid_nw['OOS']['t'])}，仍不显著），但全样本残差仅 {pct(resid_nw['full']['ann'],2,True)}（t={num(resid_nw['full']['t'])}），而原始全样本已落后 {pct(raw_nw['full']['ann'],2,True)}（t={num(raw_nw['full']['t'])}）。风格不是这段样本外差值的来源（S3−S1 风格成分 OOS {pct(comp_diff['OOS'],2,True)}）；但口径只支持「样本外略正」，不足以弥补全样本落后。</p>
 </section>
 
 <section><h2>四、选股层：评分风格中性化重跑</h2>
@@ -494,24 +503,24 @@ code{background:#f1f4f9;border-radius:3px;padding:1px 4px;font-size:12px}
 <h3>中性化重跑后的残余持仓风格暴露（OOS 均值，rank-z）</h3>
 {tbl_ver}
 <div class="note"><b>注意：</b>评分中性化只剥离了“综合分”中的风格成分；形态硬约束（趋势基底、贴近 60 日高点、VCP 收缩、BM ≥ 中位、量比/涨幅上限）仍保留，导致中性化后持仓依然呈现明显的低波、低换手和一定程度的大盘/价值暴露（波动暴露由 −1.49 收敛至 −1.13，价值由 1.25 降至 0.64，但未归零）。因此该重跑属于<b>信号层中性化</b>，严格意义的风格剥离看第三节的收益层残差口径。</div>
-<p><b>重跑结论：</b>① 全风格评分中性化后，S3 样本外 {pct(s3f['OOS_annual'])} vs S1 {pct(s1f['OOS_annual'])}，优势 <b>{pct(cap_oos_full,2,True)}</b>（原始 {pct(cap_oos_raw,2,True)}）；全样本 {pct(s3f['annual_return'])} vs {pct(s1f['annual_return'])}（{pct(cap_full_full,2,True)} vs 原始 {pct(cap_full_raw,2,True)}）。行业+市值中性化下优势更宽（OOS {pct(cap_oos_ind,2,True)}），但该档绝对收益被大盘/行业风格剥离压得最低（S1 OOS 仅 {pct(s1i['OOS_annual'])}）。② 所有中性化档位下 <code>S3−S1</code> 的 NW t 仍不显著（全样本 0.55~1.25，OOS 0.71~1.51）。③ 中性化后<b>绝对收益明显下降</b>（全样本 S3 {pct(s3r['annual_return'])}→{pct(s3f['annual_return'])}、S1 {pct(s1r['annual_return'])}→{pct(s1f['annual_return'])}），说明原策略的绝对收益高度依赖风格 tilt；但 S3 相对 S1 的增量在剥风格后保持。</p>
+<p><b>重跑结论：</b>① 全风格评分中性化后，S3 样本外 {pct(s3f['OOS_annual'])} vs S1 {pct(s1f['OOS_annual'])}，差值 <b>{pct(cap_oos_full,2,True)}</b>（原始 {pct(cap_oos_raw,2,True)}）；全样本 {pct(s3f['annual_return'])} vs {pct(s1f['annual_return'])}（{pct(cap_full_full,2,True)} vs 原始 {pct(cap_full_raw,2,True)}）。行业+市值中性化下优势更宽（OOS {pct(cap_oos_ind,2,True)}），但该档绝对收益被大盘/行业风格剥离压得最低（S1 OOS 仅 {pct(s1i['OOS_annual'])}）。② 所有中性化档位下 <code>S3−S1</code> 的 NW t 仍不显著（全样本 {num(T_FULL_LO)}~{num(T_FULL_HI)}，OOS {num(T_OOS_LO)}~{num(T_OOS_HI)}），且全样本方向为负。③ 中性化后<b>绝对收益明显下降</b>（全样本 S3 {pct(s3r['annual_return'])}→{pct(s3f['annual_return'])}、S1 {pct(s1r['annual_return'])}→{pct(s1f['annual_return'])}），说明原策略的绝对收益高度依赖风格 tilt；只有收益层残差口径的 OOS 仍为正，全样本并不存在稳健增量。</p>
 <h3>样本外净值：原始 vs 全风格中性化（2023-12-29 = 1）</h3>
 {nav_chart}
 </section>
 
 <section><h2>五、结论与建议</h2>
 <div class="concl"><ul>
-<li><b>核心结论：S3_cash 的样本外优势不是风格造成的，剥离风格后依然存在（甚至略放大）。</b>三条独立口径互相印证：① 持仓风格暴露 S1≈S3（OOS 仅价值暴露低 {abs(d_value):.2f} 个 z，其余 ≤0.05 z）；② 收益层回归中风格仅解释 S3−S1 差值方差的 {num(reg['spread']['full']['r2']*100,1)}%~{num(reg['spread']['OOS']['r2']*100,1)}%，IS-beta 剥离后残差超额 OOS <b>{pct(resid_nw['OOS']['ann'],2,True)}/年</b>（NW t={num(resid_nw['OOS']['t'])}），全样本 {pct(resid_nw['full']['ann'],2,True)}/年（t={num(resid_nw['full']['t'])}），高于原始 {pct(raw_nw['OOS']['ann'],2,True)} / {pct(raw_nw['full']['ann'],2,True)}；③ 全风格评分中性化重跑后 S3 OOS {pct(s3f['OOS_annual'])} vs S1 {pct(s1f['OOS_annual'])}（{pct(cap_oos_full,2,True)}），与原始 {pct(cap_oos_raw,2,True)} 同量级。</li>
-<li><b>策略的绝对收益高度依赖风格，但 S3 并不享有更强的风格顺风。</b>全风格中性化使全样本年化 S1 {pct(s1r['annual_return'])}→{pct(s1f['annual_return'])}、S3 {pct(s3r['annual_return'])}→{pct(s3f['annual_return'])}；样本外分别 {pct(s1r['OOS_annual'])}→{pct(s1f['OOS_annual'])}、{pct(s3r['OOS_annual'])}→{pct(s3f['OOS_annual'])}。收益层风格成分 OOS：S1 {pct(S['style_adjusted']['style_component_mean_ann']['S1']['OOS'],2,True)}、S3 {pct(S['style_adjusted']['style_component_mean_ann']['S3']['OOS'],2,True)} / 年（IS beta 口径）——S3 的风格成分反而更低，其 OOS 优势来自风格之外的选股/质量过滤。</li>
-<li><b>统计证据仍属“方向一致、幅度有限、未达稳健显著”。</b>原始 S3−S1 全样本 NW t={num(nwv['raw']['full']['t'])}（OOS {num(nwv['raw']['OOS']['t'])}）；残差口径全样本 t={num(resid_nw['full']['t'])}（OOS {num(resid_nw['OOS']['t'])}，勉强接近 5%）；中性化重跑全样本 t=0.55~1.25、OOS 0.71~1.51；且 2024–2026 仅 3 年、覆盖风格周期有限。建议把 S3 视为“方向性改善”而非已证实的稳定 alpha：可保留在现行规则上叠加现金含量≥30%（金融豁免），但不宜据此大幅提高仓位或杠杆。</li>
-<li><b>使用建议：</b>若实盘使用原始 S3_cash 版本，应同时监控/约束 大盘、价值、低波、低换手 的风格暴露（尤其低波与低换手在风格因子中高度相关）；若目标是获得更“干净”的增量，可采用全风格评分中性化重跑版本，但需接受绝对收益由 {pct(s3r['annual_return'])} 降至 {pct(s3f['annual_return'])}（全样本）的代价；也可将 S3 现金含量规则作为原有策略的上游排雷叠加，而非替代原风格因子。</li>
+<li><b>核心结论：修正公告日口径后，S3_cash 全样本已跑输、仅样本外仍有小幅正差；该样本外差值不来自风格，但整体不具备配置价值。</b>① 全样本原始 S3−S1 为 {pct(cap_full_raw,2,True)}（NW t={num(nwv['raw']['full']['t'])}），已落后 S1；仅 OOS {pct(cap_oos_raw,2,True)}（t={num(nwv['raw']['OOS']['t'])}）。② 收益层风格剥离后 OOS 残差 <b>{pct(resid_nw['OOS']['ann'],2,True)}/年</b>（NW t={num(resid_nw['OOS']['t'])}），全样本残差 {pct(resid_nw['full']['ann'],2,True)}/年（t={num(resid_nw['full']['t'])}）；风格仅解释 S3−S1 差值方差的 {num(reg['spread']['full']['r2']*100,1)}%~{num(reg['spread']['OOS']['r2']*100,1)}%，不是样本外差值的来源。③ 全风格评分中性化后 S3 OOS {pct(s3f['OOS_annual'])} vs S1 {pct(s1f['OOS_annual'])}（{pct(cap_oos_full,2,True)}），全样本 {pct(cap_full_full,2,True)}——三口径只支持「样本外方向略正」。</li>
+<li><b>策略的绝对收益高度依赖风格，但 S3 并不享有更强的风格顺风。</b>全风格中性化使全样本年化 S1 {pct(s1r['annual_return'])}→{pct(s1f['annual_return'])}、S3 {pct(s3r['annual_return'])}→{pct(s3f['annual_return'])}；样本外分别 {pct(s1r['OOS_annual'])}→{pct(s1f['OOS_annual'])}、{pct(s3r['OOS_annual'])}→{pct(s3f['OOS_annual'])}。收益层风格成分 OOS：S1 {pct(S['style_adjusted']['style_component_mean_ann']['S1']['OOS'],2,True)}、S3 {pct(S['style_adjusted']['style_component_mean_ann']['S3']['OOS'],2,True)} / 年（IS beta 口径）——S3 的风格成分反而更低，其样本外小幅正差来自风格之外的选股/质量过滤，但全样本仍落后。</li>
+<li><b>统计证据：全样本为负、样本外未达显著。</b>原始 S3−S1 全样本 NW t={num(nwv['raw']['full']['t'])}（OOS {num(nwv['raw']['OOS']['t'])}）；残差口径全样本 t={num(resid_nw['full']['t'])}（OOS {num(resid_nw['OOS']['t'])}，接近 5% 边缘）；中性化重跑全样本 t={num(T_FULL_LO)}~{num(T_FULL_HI)}、OOS {num(T_OOS_LO)}~{num(T_OOS_HI)}；且 2024–2026 仅 3 年、覆盖风格周期有限。结论：不将 S3 作为现行规则升级，主策略维持 F1；该规则只保留为研究开关。</li>
+<li><b>使用建议：</b>不建议实盘启用 S3_cash 或其评分中性化版本；若仅作研究叠加，应同时监控/约束 大盘、价值、低波、低换手 的风格暴露（尤其低波与低换手高度相关 −0.94）；中性化版本需接受全样本绝对收益由 {pct(s3r['annual_return'])} 降至 {pct(s3f['annual_return'])} 的代价。</li>
 </ul></div>
 <h3>局限与风险提示</h3>
 <ul class="small">
 <li>风格因子为自建简化模型：等权多空前/后 20% 分位、日度再平衡，未含 Beta、成长、杠杆、盈利质量等维度；因子间高度相关（LVOL 与 LIQ −0.94），单因子 beta 不稳定，文中仅使用整体 R² 与残差。</li>
 <li>收益层风格剥离使用 IS（2013–2023）常数 beta 外推 OOS；若持仓风格在样本外发生漂移（如 2024–2026 持仓价值暴露高于样本内），常数 beta 对冲会有偏差。分区间自身 beta 回归的 OOS alpha 为 {pct(reg['spread']['OOS']['alpha_ann'],2,True)}（t={num(reg['spread']['OOS']['alpha_t'])}），结论方向一致但幅度较温和。</li>
 <li>评分中性化重跑只中性化综合分，形态硬约束保留了残余风格（见第四节验证），不是零暴露组合；其绝对收益下降还包含选股域变窄/换手变化的影响。</li>
-<li>样本外 2024–2026 共 {int(s1r['n_periods'])} / {int(s3r['n_periods'])} 个调仓期，期间仅覆盖一轮大盘价值/低波占优的风格周期；历史规律可能失效。</li>
+<li>全样本共 {int(s1r['n_periods'])} / {int(s3r['n_periods'])} 个调仓期（样本外 2024–2026 约 62 期），期间仅覆盖一轮大盘价值/低波占优的风格周期；历史规律可能失效。</li>
 <li>数据基于免费公开源（东方财富财报接口 + 新浪/腾讯行情），无历史更正稿；ST 以当前名称近似；实盘存在流动性、冲击成本与停牌差异。</li>
 </ul>
 </section>

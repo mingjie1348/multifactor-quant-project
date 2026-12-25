@@ -206,6 +206,17 @@ def build():
     g_fb0_oos, g_fb1_oos = marg_f(fg, 'OOS_annual', 0), marg_f(fg, 'OOS_annual', 1)
     g_b_oos = float(fg[(fg.code == 'F0T1B1')]['OOS_annual'].iloc[0] - fg[(fg.code == 'F0T1B0')]['OOS_annual'].iloc[0])
 
+    import ast
+
+    def _board(code, key):
+        raw = fm[fm.code == code].iloc[0]['board_mix']
+        return float(ast.literal_eval(raw).get(key, 0.0)) if isinstance(raw, str) else 0.0
+
+    _cyb0, _cyb1 = _board('F0T1B1', '创业板'), _board('F1T1B1', '创业板')
+    _zxb0, _zxb1 = _board('F0T1B1', '中小板'), _board('F1T1B1', '中小板')
+    _ac0 = float(fm[fm.code == 'F0T1B1'].iloc[0]['avg_candidates'])
+    _ac1 = float(fm[fm.code == 'F1T1B1'].iloc[0]['avg_candidates'])
+
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -334,7 +345,7 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 <h2 class="sec">五、交互机制解读</h2>
 <h3>1. 主策略：财务过滤与板块中位数互相抵消，但与择时样本外互补</h3>
 <ul>
-<li><b>F×B 是点估计最大的交互（全样本 {pct(m_fb)}，夏普 {eff_val(em,'全样本','夏普','二阶交互 F×B'):+.3f}，NW t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}，未达 5% 显著）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="{'pos' if m_fb0>=0 else 'neg'}">{pct(m_fb0)}</span>；在 B=1（同板块中位数）下反转为 <span class="{'pos' if m_fb1>=0 else 'neg'}">{pct(m_fb1)}</span>。机制上，同板块中位数把创业板占比从 6.2% 抬到 6.9%、中小板从 18.6% 抬到 19.1%，而 PIT 财务过滤更常剔除这些板块中亏损/低 ROE 的标的；但候选池规模几乎不变（平均每期 9.51 vs 9.54 只），说明交互来自入选边界个股的替换而非池子缩小，证据强度有限。</li>
+<li><b>F×B 是点估计最大的交互（全样本 {pct(m_fb)}，夏普 {eff_val(em,'全样本','夏普','二阶交互 F×B'):+.3f}，NW t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}，未达 5% 显著）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="{'pos' if m_fb0>=0 else 'neg'}">{pct(m_fb0)}</span>；在 B=1（同板块中位数）下反转为 <span class="{'pos' if m_fb1>=0 else 'neg'}">{pct(m_fb1)}</span>。机制上，同板块中位数把创业板占比从 {_cyb0*100:.1f}% 抬到 {_cyb1*100:.1f}%、中小板从 {_zxb0*100:.1f}% 抬到 {_zxb1*100:.1f}%，而 PIT 财务过滤更常剔除这些板块中亏损/低 ROE 的标的；但候选池规模几乎不变（平均每期 {_ac1:.2f} vs {_ac0:.2f} 只），说明交互来自入选边界个股的替换而非池子缩小，证据强度有限。</li>
 <li><b>样本外结论反转</b>：样本外财务过滤主效应 <span class="pos">{pct(m_f_oos)}</span>，且与择时呈正向互补（F×T = <span class="pos">{pct(m_ft_oos)}</span>）——择时先过滤急跌踩踏段，财务过滤再提升剩余持仓的质量防御，故 F1T1B1 取得样本外最高年化 {pct0(m_full['OOS_annual'])}、最高夏普 {m_full['OOS_sharpe']:.2f} 与最低回撤 {pct0(m_full['OOS_mdd'])}。这解释了 V3.2「样本内小幅让渡、样本外质量防御改善」的现象。</li>
 <li><b>择时与板块中位数主效应为正</b>：择时全样本 {pct(m_t)}（主要贡献尾部回撤收敛，最大回撤从 -32.73% 改善到 -28.27%），同板块中位数 {pct(m_b)}（样本外 {pct(eff_val(em,'样本外','年化','主效应 B 板块中位数'))}）；两者交互极弱（T×B = {pct(eff_val(em,'全样本','年化','二阶交互 T×B'))}），可视为独立叠加。</li>
 </ul>
