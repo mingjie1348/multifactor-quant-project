@@ -280,6 +280,24 @@ python3 run_s3_oos_style_neutral.py            # 样本外重跑 + 组合层中�
 python3 make_s3_oos_style_neutral_report.py    # 生成报告并复制到工作区 s3_oos_style_neutral_report.html
 ```
 
+## S3 假共振改进：TTM + 行业内相对分位
+
+诊断：`src/financial_scenarios.py` 原 `cash_ratio` 用单期累计「经营现金流/归母净利润」，存在强季节性（Q1 通过率 37.4% vs 年报 65.9%，相邻报告期信号翻转率 29.1%），且绝对阈值天然偏向公用/消费/低波大盘。组合层熵平衡（锚定 Top10 ε=0.20）后，原 S3 相对 S1 的年化差由 +1.3pp（NW t=+0.66）翻为 −0.6pp（t=−0.26），确认假共振。
+
+在 `src/financial_scenarios.py` 新增三层可配置改造（默认全关、历史口径零回归）：`cash_basis='ttm'`（滚动四季 TTM=(本期累计+上年全年−上年同期累计)，Q4 取年报；生效公告日取三接口较晚者，严格 PIT，翻转率降至 17.1%）、`cash_min_periods`（连续达标期数）、`cash_rel_group=True` + `cash_rel_q`（行业内相对分位，剥离行业 tilt）。
+
+8 变体 × 主策略 V3.2 同口径回测 + 组合层中性化（`run_s3_antiresonance.py` → `make_s3_antiresonance_report.py` → `results/s3_antiresonance/report.html`）：
+
+| 变体 | 全样本 / OOS | 原始 t | 中性化 t | 判定 |
+|---|---|---|---:|---|
+| S1 现行 F1 | 14.24% / 14.35% | — | — | 基准 |
+| S3_orig 单期累计≥30% | 15.67% / 18.73% | +0.66 | −0.26 | ⚠️ 中性化翻负，假共振 |
+| S3_ttm 滚动四季≥30% | 13.25% / 15.41% | −0.42 | −0.49 | 🔴 仅去噪仍不足 |
+| S3_ttm2 / ttm3 连续达标 | 12.52%/20.96% · 12.93%/21.01% | −0.65 / −0.47 | +0.57 / −1.01 | ⚠️ 口径不稳定 |
+| **S3_rel60 TTM + 行业内≥60%** | **15.49% / 17.45%** | **+0.41** | **+0.66** | ✅ 两口径同向为正，风格暴露与 S1 基本一致 |
+
+**结论**：噪声不是唯一问题，绝对阈值带来的风格共线才是假共振主因。推荐把可选轻度排雷入口升级为 `S3_rel60`（`FIN_CFG['scenario']={'mode':'unified','min_roe':0.0,'min_deduct':0.0,'min_cash':0.30,'ignore_deduct':True,'require_deduct_positive':False,'cash_basis':'ttm','cash_rel_group':True,'cash_rel_q':0.60}`）；主策略仍默认维持 F1 口径，因所有变体 |t| ≤ 0.66，增量属方向性改善、统计上仍不显著。
+
 ## 风险提示
 
 - 清单可能存在行业/风格集中（低波价值因子拥挤），板块风格切换会带来集中回撤；实盘建议自行加入行业分散约束。
