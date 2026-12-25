@@ -7,7 +7,10 @@ PIT 财务质量场景化过滤（扣非净利润 / 经营现金流 / ROE 阈值
   2. 行业分组按申万一级行业代码前两位（来自 industry_history.start_date 时点映射），
      依据财务属性划分为金融/公用稳定/消费医药/周期上游/中游制造/科技TMT/综合其他；
   3. 市值分档用 T 日总市值（盘后可得）：小盘 <50 亿、中盘 50~200 亿、大盘 >200 亿；
-  4. 阈值由「行业基准 × 市值修正 × 全局严格度」生成，参数少、经济含义明确、可敏感性检验。
+  4. 阈值由「行业基准 × 市值修正 × 全局严格度」生成，参数少、经济含义明确、可敏感性检验；
+  5. 针对单期累计现金含量的季节性伪信号（Q1 通过率 37.4% vs 年报 65.9%、相邻报告期
+     翻转率 29.1%），支持 cash_basis='ttm'（滚动四季 TTM）、cash_min_periods（连续
+     达标期数）与 cash_rel_group（行业内相对分位）三层去假共振改造，默认保持原口径。
 """
 from __future__ import annotations
 
@@ -130,8 +133,15 @@ def mcap_tier_table(mcap_by_date: pd.DataFrame, codes) -> np.ndarray:
     return out
 
 
-def _prepare_fin(fin: pd.DataFrame, codes: list[str], max_age: int):
-    """预计算每期财报的 PIT 指标（年化 ROE、扣非占比、现金含量、年龄）。"""
+def _prepare_fin(fin: pd.DataFrame, codes: list[str], max_age: int,
+                 cash_basis: str = 'cum'):
+    """预计算每期财报的 PIT 指标（年化 ROE、扣非占比、现金含量、年龄）。
+
+    cash_basis='ttm' 时，经营现金流与归母净利润改为滚动四季 TTM：
+        TTM(Q1/Q2/Q3) = 本期累计 + 上年全年 − 上年同期累计；TTM(Q4) = 年报累计；
+    生效公告日取本期、上年全年、上年同期三者较晚者（严格 PIT），并额外输出
+    cash_ttm_lag1 / cash_ttm_lag2 供连续达标期数检验。
+    """
     f = fin.dropna(subset=['order_book_id', 'report_date', 'notice_date']).copy()
     f['order_book_id'] = f['order_book_id'].astype(str)
     code_set = set(codes)
@@ -143,9 +153,39 @@ def _prepare_fin(fin: pd.DataFrame, codes: list[str], max_age: int):
     f['nprofit'] = pd.to_numeric(f['net_profit'], errors='coerce')
     f['deduct'] = pd.to_numeric(f.get('deduct_net_profit'), errors='coerce') if 'deduct_net_profit' in f else np.nan
     f['ocf'] = pd.to_numeric(f.get('operate_cashflow'), errors='coerce') if 'operate_cashflow' in f else np.nan
-    denom = f['nprofit'].where(f['nprofit'] > 0)
-    f['deduct_ratio'] = (f['deduct'] / denom).replace([np.inf, -np.inf], np.nan)
-    f['cash_ratio'] = (f['ocf'] / denom).replace([np.inf, -np.inf], np.nan)
+    f['notice_eff'] = f['notice_date']
+
+    if cash_basis == 'ttm':
+        f = f.sort_values(['order_book_id', 'report_date', 'notice_date']).reset_index(drop=True)
+        g = f.groupby('order_book_id', sort=False)
+        m = f['report_date'].dt.month
+        y = f['report_date'].dt.year
+        # 同代码按报告期排序：shift(3)=上年全年，shift(4)=上年同期
+        valid = ((g['report_date'].shift(3).dt.year == y - 1) &
+                 (g['report_date'].shift(3).dt.month == 12) &
+                 (g['report_date'].shift(4).dt.year == y - 1) &
+                 (g['report_date'].shift(4).dt.month == m) & (m != 12))
+        for col in ('nprofit', 'ocf', 'deduct'):
+            prev_y = g[col].shift(3)
+            prev_q = g[col].shift(4)
+            ttm = f[col].where(~valid, f[col] + prev_y.fillna(0.0) - prev_q.fillna(0.0))
+            f[col + '_ttm'] = ttm
+        # 生效公告日取三者较晚者（上年财报若有更正公告晚于本期，也不会引入未来信息）
+        n3 = g['notice_date'].shift(3)
+        n4 = g['notice_date'].shift(4)
+        eff = pd.to_datetime(f['notice_date'], errors='coerce').astype('datetime64[ns]')
+        for shifted in (n3, n4):
+            sv = pd.to_datetime(shifted, errors='coerce').astype('datetime64[ns]')
+            eff = eff.where(sv.isna() | (eff >= sv), sv)
+        f['notice_eff'] = eff
+        den = f['nprofit_ttm'].where(f['nprofit_ttm'] > 0)
+        f['cash_ratio'] = (f['ocf_ttm'] / den).replace([np.inf, -np.inf], np.nan)
+        f['cash_ttm_lag1'] = g['cash_ratio'].shift(1).to_numpy()
+        f['cash_ttm_lag2'] = g['cash_ratio'].shift(2).to_numpy()
+    else:
+        den = f['nprofit'].where(f['nprofit'] > 0)
+        f['cash_ratio'] = (f['ocf'] / den).replace([np.inf, -np.inf], np.nan)
+    f['deduct_ratio'] = (f['deduct'] / f['nprofit'].where(f['nprofit'] > 0)).replace([np.inf, -np.inf], np.nan)
     f = f.sort_values(['order_book_id', 'report_date', 'notice_date'])
     f = f.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
     return f.reset_index(drop=True)
@@ -173,6 +213,11 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
         'min_roe': 0.05, 'min_deduct': 0.70, 'min_cash': 0.50,
         'require_deduct_positive': True, 'require_cash_positive': False,
         'fin_exempt_cash': True, 'ignore_cash': False, 'ignore_deduct': False,
+        # 去假共振选项（默认全部保持历史口径，零回归）
+        'cash_basis': 'cum',        # 'cum' 单期累计 | 'ttm' 滚动四季
+        'cash_min_periods': 1,      # 连续达标报告期数（>1 滤除单期偶发回款）
+        'cash_rel_group': False,    # True：现金含量按行业内相对分位判定（去行业 tilt）
+        'cash_rel_q': 0.50,         # 行业内相对分位下限
     })
     c.update(cfg or {})
     mode = c['mode']
@@ -184,7 +229,7 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
         empty = pd.DataFrame(False, index=dts, columns=cols)
         return (empty, {}) if return_diag else empty
 
-    f = _prepare_fin(fin, list(code_arr), int(c['max_report_age_days']))
+    f = _prepare_fin(fin, list(code_arr), int(c['max_report_age_days']), cash_basis=c['cash_basis'])
     if f is None:
         empty = pd.DataFrame(False, index=dts, columns=cols)
         return (empty, {}) if return_diag else empty
@@ -199,7 +244,7 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
         if j is None:
             continue
         reps = g['report_date'].to_numpy(dtype='datetime64[ns]')
-        notices = g['notice_date'].to_numpy(dtype='datetime64[ns]')
+        notices = g['notice_eff'].to_numpy(dtype='datetime64[ns]')
         rows = g.index.to_numpy(dtype=np.int32)
         filled = np.zeros(n_d, dtype=bool)
         for k in np.argsort(reps)[::-1]:
@@ -227,6 +272,15 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
     roe[ii, jj] = f['roe_ann'].to_numpy(dtype=np.float32)[src]
     dr[ii, jj] = f['deduct_ratio'].to_numpy(dtype=np.float32)[src]
     cr[ii, jj] = f['cash_ratio'].to_numpy(dtype=np.float32)[src]
+    if c['cash_basis'] == 'ttm' and int(c['cash_min_periods']) > 1:
+        cr_lag1 = np.full((n_d, n_c), np.nan, dtype=np.float32)
+        cr_lag2 = np.full((n_d, n_c), np.nan, dtype=np.float32)
+        for lag, arr in ((1, cr_lag1), (2, cr_lag2)):
+            s1 = src - lag
+            good = s1 >= 0
+            good[good] = (f['order_book_id'].to_numpy(dtype=object)[s1[good]] ==
+                          f['order_book_id'].to_numpy(dtype=object)[src[good]])
+            arr[ii[good], jj[good]] = f['cash_ratio'].to_numpy(dtype=np.float32)[s1[good]]
     dpos[ii, jj] = f['deduct'].to_numpy(dtype=np.float32)[src] > 0
     cpos[ii, jj] = f['ocf'].to_numpy(dtype=np.float32)[src] > 0
     ppos[ii, jj] = f['nprofit'].to_numpy(dtype=np.float32)[src] > 0
@@ -306,7 +360,31 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
     ok_profit = has & ppos
     ok_ded = (~bool(c['require_deduct_positive'])) | dpos
     ok_ded &= (~has) | np.isnan(thr_ded) | (dr >= thr_ded)
-    ok_cash = exempt | (~has) | np.isnan(thr_cash) | (cr >= thr_cash)
+    def _group_pct(arr: np.ndarray) -> np.ndarray:
+        # 行业内相对分位：按每个决策日、每个行业组截面计算现金含量排名分位，
+        # 剥离「高现金含量 = 公用/消费/大盘」的行业与风格 tilt。
+        rel = np.full((n_d, n_c), np.nan, dtype=np.float32)
+        for gid in list(GROUP_IDX.values()) + [0]:
+            gm = ind_grp == gid
+            if not gm.any():
+                continue
+            vals = np.where(gm, arr, np.nan)
+            rk = pd.DataFrame(vals).rank(axis=1, pct=True).to_numpy(dtype=np.float32)
+            rel[gm] = rk[gm]
+        return rel
+
+    if bool(c['cash_rel_group']):
+        cash_pass = _group_pct(cr) >= float(c['cash_rel_q'])
+        # 连续达标期数同样按各期所属行业内分位判定
+        for lag in range(1, min(int(c['cash_min_periods']), 3)):
+            prev = cr_lag1 if lag == 1 else cr_lag2
+            cash_pass &= (_group_pct(prev) >= float(c['cash_rel_q']))
+    else:
+        cash_pass = np.isnan(thr_cash) | (cr >= thr_cash)
+        for lag in range(1, min(int(c['cash_min_periods']), 3)):
+            prev = cr_lag1 if lag == 1 else cr_lag2
+            cash_pass &= (np.isnan(thr_cash) | (prev >= thr_cash))
+    ok_cash = exempt | (~has) | cash_pass
     if bool(c['require_cash_positive']):
         ok_cash &= (~exempt) | cpos
     mat = has & ok_profit & ok_roe & ok_ded & ok_cash
