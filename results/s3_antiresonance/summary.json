@@ -1,0 +1,610 @@
+{
+  "data_range": [
+    "2012-01-04",
+    "2026-12-23"
+  ],
+  "latest_date": "2026-12-23",
+  "diagnosis": {
+    "raw_pass_by_month": {
+      "Q1": 0.374,
+      "H1": 0.496,
+      "Q3": 0.533,
+      "FY": 0.659
+    },
+    "ttm_pass_by_month": {
+      "Q1": 0.611,
+      "H1": 0.602,
+      "Q3": 0.594,
+      "FY": 0.669
+    },
+    "raw_flip_rate": 0.291,
+    "ttm_flip_rate": 0.171
+  },
+  "variants": [
+    {
+      "key": "S1_base",
+      "desc": "现行 F1（ROE>0 且非亏损）",
+      "cfg": null
+    },
+    {
+      "key": "S3_orig",
+      "desc": "原 S3：单期累计现金含量≥30%",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true
+      }
+    },
+    {
+      "key": "S3_ttm",
+      "desc": "TTM 现金含量≥30%",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm"
+      }
+    },
+    {
+      "key": "S3_ttm2",
+      "desc": "TTM + 连续 2 期达标",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm",
+        "cash_min_periods": 2
+      }
+    },
+    {
+      "key": "S3_ttm3",
+      "desc": "TTM + 连续 3 期达标",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm",
+        "cash_min_periods": 3
+      }
+    },
+    {
+      "key": "S3_rel50",
+      "desc": "TTM + 行业内相对分位≥50%",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm",
+        "cash_rel_group": true,
+        "cash_rel_q": 0.5
+      }
+    },
+    {
+      "key": "S3_rel60",
+      "desc": "TTM + 行业内相对分位≥60%",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm",
+        "cash_rel_group": true,
+        "cash_rel_q": 0.6
+      }
+    },
+    {
+      "key": "S3_ttm2_rel50",
+      "desc": "TTM + 连续 2 期 + 行业内≥50%",
+      "cfg": {
+        "mode": "unified",
+        "min_roe": 0.0,
+        "min_deduct": 0.0,
+        "min_cash": 0.3,
+        "ignore_deduct": true,
+        "require_deduct_positive": false,
+        "require_cash_positive": true,
+        "cash_basis": "ttm",
+        "cash_min_periods": 2,
+        "cash_rel_group": true,
+        "cash_rel_q": 0.5
+      }
+    }
+  ],
+  "rows": [
+    {
+      "label": "main_S1_base",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 6.39008776940974,
+      "annual_return": 0.14239005066903254,
+      "annual_vol": 0.19190337037964622,
+      "sharpe": 0.7905073856374737,
+      "max_drawdown": -0.27826452147387737,
+      "calmar": 0.5117075289183055,
+      "win_rate": 0.4405940594059406,
+      "IS_annual": 0.14022662456675095,
+      "IS_sharpe": 0.7716537701391339,
+      "IS_mdd": -0.27826452147387737,
+      "OOS_annual": 0.14345846328950196,
+      "OOS_sharpe": 0.8380285911638369,
+      "OOS_mdd": -0.15933114711749907,
+      "key": "S1_base",
+      "desc": "现行 F1（ROE>0 且非亏损）",
+      "n_periods": 303,
+      "turnover": 0.8919751621578864,
+      "hold_overlap": 0.06339807305338951,
+      "tier_mix": {
+        "大盘": 0.4702,
+        "中盘": 0.3557,
+        "小盘": 0.1741
+      }
+    },
+    {
+      "label": "main_S3_orig",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 7.906711642385721,
+      "annual_return": 0.15667144301639424,
+      "annual_vol": 0.19543655265380652,
+      "sharpe": 0.8432598898713197,
+      "max_drawdown": -0.26096433341207137,
+      "calmar": 0.6003557688054053,
+      "win_rate": 0.4394939493949395,
+      "IS_annual": 0.14725800811699585,
+      "IS_sharpe": 0.7874431424614852,
+      "IS_mdd": -0.26096433341207137,
+      "OOS_annual": 0.1872708063811872,
+      "OOS_sharpe": 1.0674984220410895,
+      "OOS_mdd": -0.13551605103728903,
+      "key": "S3_orig",
+      "desc": "原 S3：单期累计现金含量≥30%",
+      "n_periods": 299,
+      "turnover": 0.8739972476083587,
+      "hold_overlap": 0.07566824512470927,
+      "tier_mix": {
+        "大盘": 0.4929,
+        "中盘": 0.3439,
+        "小盘": 0.1632
+      }
+    },
+    {
+      "label": "main_S3_ttm",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 5.481487554928188,
+      "annual_return": 0.13245864890341852,
+      "annual_vol": 0.19487712500353768,
+      "sharpe": 0.7365326390764959,
+      "max_drawdown": -0.261992270085603,
+      "calmar": 0.5055822786685239,
+      "win_rate": 0.4367436743674367,
+      "IS_annual": 0.12543775503194254,
+      "IS_sharpe": 0.6944394905677654,
+      "IS_mdd": -0.261992270085603,
+      "OOS_annual": 0.15413873488353036,
+      "OOS_sharpe": 0.89573284815149,
+      "OOS_mdd": -0.17562718366126173,
+      "key": "S3_ttm",
+      "desc": "TTM 现金含量≥30%",
+      "n_periods": 299,
+      "turnover": 0.8762786596119929,
+      "hold_overlap": 0.07368324666735643,
+      "tier_mix": {
+        "大盘": 0.4857,
+        "中盘": 0.3487,
+        "小盘": 0.1656
+      }
+    },
+    {
+      "label": "main_S3_ttm2",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 4.883547998324262,
+      "annual_return": 0.12518677223443508,
+      "annual_vol": 0.19170843889358036,
+      "sharpe": 0.7118061382284455,
+      "max_drawdown": -0.3192842477239929,
+      "calmar": 0.3920856513493065,
+      "win_rate": 0.4306930693069307,
+      "IS_annual": 0.10355972233369659,
+      "IS_sharpe": 0.6041769232421635,
+      "IS_mdd": -0.3192842477239929,
+      "OOS_annual": 0.20958003831041094,
+      "OOS_sharpe": 1.152940731821269,
+      "OOS_mdd": -0.13851456963632003,
+      "key": "S3_ttm2",
+      "desc": "TTM + 连续 2 期达标",
+      "n_periods": 296,
+      "turnover": 0.8698696145124718,
+      "hold_overlap": 0.07837515294696383,
+      "tier_mix": {
+        "大盘": 0.5007,
+        "中盘": 0.3495,
+        "小盘": 0.1498
+      }
+    },
+    {
+      "label": "main_S3_ttm3",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 5.218934370867917,
+      "annual_return": 0.12934616323621873,
+      "annual_vol": 0.19069410780249169,
+      "sharpe": 0.7339419887499613,
+      "max_drawdown": -0.2868477643873917,
+      "calmar": 0.4509226819754294,
+      "win_rate": 0.42546754675467546,
+      "IS_annual": 0.10839748880650313,
+      "IS_sharpe": 0.6301761666252929,
+      "IS_mdd": -0.2868477643873917,
+      "OOS_annual": 0.21010835235709324,
+      "OOS_sharpe": 1.1480416604178443,
+      "OOS_mdd": -0.13890908317695538,
+      "key": "S3_ttm3",
+      "desc": "TTM + 连续 3 期达标",
+      "n_periods": 290,
+      "turnover": 0.8584690531305116,
+      "hold_overlap": 0.08639048875987396,
+      "tier_mix": {
+        "大盘": 0.5201,
+        "中盘": 0.3432,
+        "小盘": 0.1367
+      }
+    },
+    {
+      "label": "main_S3_rel50",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 7.7126157570785665,
+      "annual_return": 0.15497648995154334,
+      "annual_vol": 0.19354275485494274,
+      "sharpe": 0.8420846039517185,
+      "max_drawdown": -0.2779690972067774,
+      "calmar": 0.5575313641295113,
+      "win_rate": 0.4265676567656766,
+      "IS_annual": 0.1541708853741226,
+      "IS_sharpe": 0.8232660647399322,
+      "IS_mdd": -0.2779690972067774,
+      "OOS_annual": 0.15223056292147596,
+      "OOS_sharpe": 0.9047716452872604,
+      "OOS_mdd": -0.1505722680528001,
+      "key": "S3_rel50",
+      "desc": "TTM + 行业内相对分位≥50%",
+      "n_periods": 292,
+      "turnover": 0.876763820470717,
+      "hold_overlap": 0.07466000791062231,
+      "tier_mix": {
+        "大盘": 0.4903,
+        "中盘": 0.339,
+        "小盘": 0.1707
+      }
+    },
+    {
+      "label": "main_S3_rel60",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 7.698975691490297,
+      "annual_return": 0.15485605568651528,
+      "annual_vol": 0.19106502692128138,
+      "sharpe": 0.8499001223685582,
+      "max_drawdown": -0.26758134660674515,
+      "calmar": 0.5787251527443046,
+      "win_rate": 0.42024202420242024,
+      "IS_annual": 0.14861211139270303,
+      "IS_sharpe": 0.8106366482960629,
+      "IS_mdd": -0.26758134660674515,
+      "OOS_annual": 0.17447453482100062,
+      "OOS_sharpe": 0.9982935659817725,
+      "OOS_mdd": -0.1538706227447486,
+      "key": "S3_rel60",
+      "desc": "TTM + 行业内相对分位≥60%",
+      "n_periods": 285,
+      "turnover": 0.8648704358068315,
+      "hold_overlap": 0.08119307161912251,
+      "tier_mix": {
+        "大盘": 0.5011,
+        "中盘": 0.3239,
+        "小盘": 0.1751
+      }
+    },
+    {
+      "label": "main_S3_ttm2_rel50",
+      "start": "2012-01-04",
+      "end": "2026-12-23",
+      "years": 15.02,
+      "total_return": 5.98299324224836,
+      "annual_return": 0.13808994817037878,
+      "annual_vol": 0.18555282252060687,
+      "sharpe": 0.79069123911554,
+      "max_drawdown": -0.25289177979211686,
+      "calmar": 0.5460436408170011,
+      "win_rate": 0.41254125412541254,
+      "IS_annual": 0.12492843916850105,
+      "IS_sharpe": 0.7246930657085738,
+      "IS_mdd": -0.25289177979211686,
+      "OOS_annual": 0.18670823627898248,
+      "OOS_sharpe": 1.0372297013247451,
+      "OOS_mdd": -0.1591330222438222,
+      "key": "S3_ttm2_rel50",
+      "desc": "TTM + 连续 2 期 + 行业内≥50%",
+      "n_periods": 279,
+      "turnover": 0.8562983496647757,
+      "hold_overlap": 0.08750398602629819,
+      "tier_mix": {
+        "大盘": 0.5119,
+        "中盘": 0.332,
+        "小盘": 0.1561
+      }
+    }
+  ],
+  "nw_raw": {
+    "S3_orig": {
+      "annual_diff": 0.013102774253845295,
+      "t_nw10": 0.6615756645400703
+    },
+    "S3_ttm": {
+      "annual_diff": -0.008167668439338159,
+      "t_nw10": -0.42208781788115357
+    },
+    "S3_ttm2": {
+      "annual_diff": -0.01524178805919062,
+      "t_nw10": -0.6493964590195493
+    },
+    "S3_ttm3": {
+      "annual_diff": -0.011742618890373716,
+      "t_nw10": -0.4704133521936731
+    },
+    "S3_rel50": {
+      "annual_diff": 0.011278342455915021,
+      "t_nw10": 0.5121569791463584
+    },
+    "S3_rel60": {
+      "annual_diff": 0.010685158146914954,
+      "t_nw10": 0.4101522052681802
+    },
+    "S3_ttm2_rel50": {
+      "annual_diff": -0.004986040453629496,
+      "t_nw10": -0.17048201347512915
+    }
+  },
+  "nw_anchor20": {
+    "S3_orig": {
+      "annual_diff": -0.00579034576993661,
+      "t_nw10": -0.264824449305536
+    },
+    "S3_ttm": {
+      "annual_diff": -0.011618920742537215,
+      "t_nw10": -0.4927959442119727
+    },
+    "S3_ttm2": {
+      "annual_diff": 0.016049700897529988,
+      "t_nw10": 0.5693157502526375
+    },
+    "S3_ttm3": {
+      "annual_diff": -0.02583569167836568,
+      "t_nw10": -1.0121170152353007
+    },
+    "S3_rel50": {
+      "annual_diff": 0.0023797117909507225,
+      "t_nw10": 0.09653133821923954
+    },
+    "S3_rel60": {
+      "annual_diff": 0.01727159932611232,
+      "t_nw10": 0.6577019189142718
+    },
+    "S3_ttm2_rel50": {
+      "annual_diff": -0.023177177324924813,
+      "t_nw10": -0.7933529716318225
+    }
+  },
+  "diagnostics": [
+    {
+      "key": "S1_base",
+      "desc": "现行 F1（ROE>0 且非亏损）",
+      "exposures": {
+        "size": 0.589,
+        "value": 0.83,
+        "vol": -1.357,
+        "mom": 0.184,
+        "liq": -0.958
+      },
+      "group_mix": {
+        "中游制造": 0.206,
+        "消费医药": 0.175,
+        "周期上游": 0.169,
+        "科技TMT": 0.159,
+        "公用稳定": 0.156,
+        "综合其他": 0.098,
+        "未知": 0.037
+      },
+      "pool_pass": 0.790540604970814,
+      "latest_pool_pass": 0.7737765466297323
+    },
+    {
+      "key": "S3_orig",
+      "desc": "原 S3：单期累计现金含量≥30%",
+      "exposures": {
+        "size": 0.627,
+        "value": 0.753,
+        "vol": -1.327,
+        "mom": 0.205,
+        "liq": -0.949
+      },
+      "group_mix": {
+        "消费医药": 0.203,
+        "中游制造": 0.195,
+        "周期上游": 0.171,
+        "科技TMT": 0.15,
+        "公用稳定": 0.146,
+        "综合其他": 0.103,
+        "未知": 0.033
+      },
+      "pool_pass": 0.4621140603608574,
+      "latest_pool_pass": 0.5269313634964604
+    },
+    {
+      "key": "S3_ttm",
+      "desc": "TTM 现金含量≥30%",
+      "exposures": {
+        "size": 0.607,
+        "value": 0.757,
+        "vol": -1.326,
+        "mom": 0.203,
+        "liq": -0.945
+      },
+      "group_mix": {
+        "消费医药": 0.199,
+        "中游制造": 0.195,
+        "周期上游": 0.169,
+        "科技TMT": 0.158,
+        "公用稳定": 0.139,
+        "综合其他": 0.11,
+        "未知": 0.03
+      },
+      "pool_pass": 0.501529114475844,
+      "latest_pool_pass": 0.5737149892274546
+    },
+    {
+      "key": "S3_ttm2",
+      "desc": "TTM + 连续 2 期达标",
+      "exposures": {
+        "size": 0.649,
+        "value": 0.742,
+        "vol": -1.319,
+        "mom": 0.195,
+        "liq": -0.959
+      },
+      "group_mix": {
+        "消费医药": 0.208,
+        "中游制造": 0.185,
+        "周期上游": 0.171,
+        "公用稳定": 0.157,
+        "科技TMT": 0.148,
+        "综合其他": 0.101,
+        "未知": 0.029
+      },
+      "pool_pass": 0.3817882125366953,
+      "latest_pool_pass": 0.43459526008002464
+    },
+    {
+      "key": "S3_ttm3",
+      "desc": "TTM + 连续 3 期达标",
+      "exposures": {
+        "size": 0.689,
+        "value": 0.731,
+        "vol": -1.311,
+        "mom": 0.192,
+        "liq": -0.967
+      },
+      "group_mix": {
+        "消费医药": 0.219,
+        "中游制造": 0.174,
+        "公用稳定": 0.174,
+        "周期上游": 0.17,
+        "科技TMT": 0.137,
+        "综合其他": 0.103,
+        "未知": 0.023
+      },
+      "pool_pass": 0.3007471886770606,
+      "latest_pool_pass": 0.31702062172976303
+    },
+    {
+      "key": "S3_rel50",
+      "desc": "TTM + 行业内相对分位≥50%",
+      "exposures": {
+        "size": 0.612,
+        "value": 0.784,
+        "vol": -1.313,
+        "mom": 0.193,
+        "liq": -0.945
+      },
+      "group_mix": {
+        "中游制造": 0.192,
+        "科技TMT": 0.178,
+        "公用稳定": 0.166,
+        "消费医药": 0.153,
+        "周期上游": 0.15,
+        "综合其他": 0.122,
+        "未知": 0.039
+      },
+      "pool_pass": 0.3991431509975003,
+      "latest_pool_pass": 0.34933825792551554
+    },
+    {
+      "key": "S3_rel60",
+      "desc": "TTM + 行业内相对分位≥60%",
+      "exposures": {
+        "size": 0.616,
+        "value": 0.793,
+        "vol": -1.3,
+        "mom": 0.187,
+        "liq": -0.926
+      },
+      "group_mix": {
+        "中游制造": 0.197,
+        "公用稳定": 0.186,
+        "科技TMT": 0.175,
+        "周期上游": 0.145,
+        "消费医药": 0.14,
+        "综合其他": 0.123,
+        "未知": 0.034,
+        "金融": 0.0
+      },
+      "pool_pass": 0.323349475878134,
+      "latest_pool_pass": 0.2837796244998461
+    },
+    {
+      "key": "S3_ttm2_rel50",
+      "desc": "TTM + 连续 2 期 + 行业内≥50%",
+      "exposures": {
+        "size": 0.66,
+        "value": 0.779,
+        "vol": -1.297,
+        "mom": 0.201,
+        "liq": -0.954
+      },
+      "group_mix": {
+        "公用稳定": 0.198,
+        "中游制造": 0.183,
+        "科技TMT": 0.171,
+        "消费医药": 0.153,
+        "周期上游": 0.142,
+        "综合其他": 0.115,
+        "未知": 0.038,
+        "金融": 0.0
+      },
+      "pool_pass": 0.274265241763556,
+      "latest_pool_pass": 0.2591566635887966
+    }
+  ]
+}
