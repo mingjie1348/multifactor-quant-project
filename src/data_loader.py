@@ -1049,6 +1049,17 @@ FIN_EXT_COLUMNS = {
 }
 FIN_EXT_WORKERS = int(os.environ.get('FIN_EXT_WORKERS', '14'))
 
+def _later_date(a: pd.Series, b: pd.Series) -> pd.Series:
+    """逐行取两列日期的较晚者，始终返回 datetime64[ns]。
+
+    pandas 3.x 下 DataFrame.max(axis=1) 对 dtype 不一致的日期列（如 datetime64
+    与含 NaT 的 object）可能返回 float64，导致 DuckDB CAST(... AS DATE) 报
+    DOUBLE -> DATE 转换错误；此处先统一转换再按缺失值安全取较晚日期。
+    """
+    x = pd.to_datetime(a, errors='coerce').astype('datetime64[ns]')
+    y = pd.to_datetime(b, errors='coerce').astype('datetime64[ns]')
+    return x.where(y.isna() | (x >= y), y).astype('datetime64[ns]')
+
 
 def _quarter_ends(start, end) -> list[pd.Timestamp]:
     """返回 [start, end] 区间内全部季末日期（03-31 / 06-30 / 09-30 / 12-31）。"""
@@ -1241,7 +1252,7 @@ def fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=True) -> 
     cf = _fetch_em_ext_report('RPT_DMSK_FN_CASHFLOW', periods, workers=workers, verbose=verbose)
     out = inc.merge(cf, on=['order_book_id', 'report_date'], how='outer')
     # 公告日取两接口较晚者，保证扣非与现金流数据均已披露（严格 PIT）
-    out['ext_notice_date'] = out[['ext_notice_date_x', 'ext_notice_date_y']].max(axis=1)
+    out['ext_notice_date'] = _later_date(out['ext_notice_date_x'], out['ext_notice_date_y'])
     return out[['order_book_id', 'report_date', 'ext_notice_date',
                 'deduct_net_profit', 'operate_cashflow']]
 
@@ -1269,7 +1280,7 @@ def backfill_financial_ext(start=FIN_START_PERIOD, end_date=None, db_path=DB_PAT
         base = base.drop(columns=['deduct_net_profit', 'operate_cashflow'], errors='ignore')
         merged = base.merge(ext, on=['order_book_id', 'report_date'], how='left')
         # 严格 PIT：生效公告日取主表与扩展接口较晚者
-        merged['notice_date'] = merged[['notice_date', 'ext_notice_date']].max(axis=1)
+        merged['notice_date'] = _later_date(merged['notice_date'], merged['ext_notice_date'])
         merged = merged.drop(columns=['ext_notice_date'])
         for col in ('deduct_net_profit', 'operate_cashflow'):
             merged[col] = pd.to_numeric(merged[col], errors='coerce')
@@ -1347,7 +1358,7 @@ def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=
             return {'updated': False, 'periods': 0, 'rows': 0}
         ext = fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=verbose)
         df = df.merge(ext, on=['order_book_id', 'report_date'], how='left')
-        df['notice_date'] = df[['notice_date', 'ext_notice_date']].max(axis=1)
+        df['notice_date'] = _later_date(df['notice_date'], df['ext_notice_date'])
         df = df.drop(columns=['ext_notice_date'])
         n = store.save_financials(df, replace_all=full)
         con = store.connect()
