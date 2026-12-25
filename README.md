@@ -183,8 +183,9 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 - `.github/workflows/daily_research.yml`：**云端全自动主链路**。每交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持手动 `Run workflow`（可勾选 `full_rebuild` 或指定 `end_date`）。
   - 缓存 `data/market.duckdb` + `data/cache`（保留最近 2 份，失败也保存缓存；缓存键含 `storage.py` 指纹，并以 `quant-data-Linux-` 前缀回退，使新增 `financials` 表等向后兼容变更可直接复用旧缓存）；首次全量直下到目标日期，此后每日仅增量更新；启动时自动清理遗留的 `factor_panel` / `factor_meta` 表以缩小缓存。
   - 执行链路：`src.data_loader`（仅首次）→ `src.updater`（行情 + 财报增量）→ `main.py`（主策略 Walk-Forward 权重 + PIT 财务硬过滤回测）→ `run_growth.py`（成长池滚动权重回测）→ `make_trend_report.py` → `make_growth_report.py` → **择时提醒写入运行摘要** → `scripts/build_pages.py` → `upload-pages-artifact@v3` + `deploy-pages@v4`；`results/`（含 `trend_breakout_v2/`、`growth_board/`、两份 `wf_weights.csv`、分层结果与预测 JSON）另存构件 14 天。校验步骤会断言 `summary.json` 中 `financial_filter` 已启用且有通过率统计。
-  - 失败即终止，`deploy` 不执行，线上 Pages 保留上一版；并发串行、权限最小化。
-- `.github/workflows/publish_pages.yml`：轻量发布链路，推送 `results/` 或手动触发时约 20 秒从仓库已有结果构建并发布，不依赖在线数据源。
+  - 失败即终止，`deploy` 不执行，线上 Pages 保留上一版；并发串行、最小权限（仅回写 `results/` 需要 `contents: write`）。
+  - 研究完成后自动把更新后的 `results/` 提交回 `main`（`chore: daily research results YYYY-MM-DD`），保持仓库结果与线上 Pages 日期一致；避免后续 push `README.md` / 报告时轻量发布用仓库旧结果覆盖最新日期。
+- `.github/workflows/publish_pages.yml`：轻量发布链路，推送 `results/`、`README.md` 或手动触发时约 20 秒从仓库已有结果构建并发布，不依赖在线数据源；因每日任务已回写 `results/`，push 发布与定时发布日期一致。
 - `.github/workflows/ci.yml`：push / PR 时秒级语法与站点构建门禁，零第三方依赖。
 
 首次启用：GitHub 仓库 `Settings → Pages → Build and deployment → Source` 选择 **GitHub Actions**。
