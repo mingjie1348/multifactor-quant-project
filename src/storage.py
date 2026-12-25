@@ -64,6 +64,8 @@ import sys
 import json
 import time
 import datetime
+import hashlib
+import re
 
 import numpy as np
 import pandas as pd
@@ -78,7 +80,7 @@ except ImportError:  # 允许直接运行 python src/storage.py
 # ---------------------------------------------------------------------------
 # 常量
 # ---------------------------------------------------------------------------
-SCHEMA_VERSION = '1'
+SCHEMA_VERSION = '2'
 
 # bars 表中的数值字段（也是原始面板的字段名）
 BAR_FIELDS = (
@@ -201,6 +203,49 @@ _INDEXES = [
 ]
 
 
+def _norm_type(t: str) -> str:
+    """将 DDL 与 DuckDB 返回的类型名归一到同一口径。"""
+    t = str(t).strip().upper().split()[0]
+    return {'REAL': 'FLOAT', 'INT': 'INTEGER'}.get(t, t)
+
+
+def _parse_ddl_schema(ddls) -> dict:
+    """从 _DDL 解析每表的期望列顺序与类型（不含约束）。"""
+    schema = {}
+    for ddl in ddls:
+        m = re.search(r'CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+(\w+)\s*\((.*)\)',
+                      ddl, re.S | re.I)
+        if not m:
+            continue
+        cols = []
+        for line in m.group(2).split(','):
+            line = line.strip()
+            if not line:
+                continue
+            parts = line.split(None, 1)
+            if len(parts) == 2:
+                cols.append((parts[0].lower(), _norm_type(parts[1])))
+        schema[m.group(1)] = cols
+    return schema
+
+
+EXPECTED_SCHEMA = _parse_ddl_schema(_DDL)
+
+
+def _schema_fingerprint(schema: dict) -> str:
+    """由表结构（含列顺序与类型）派生的稳定指纹，用于检测缓存库结构漂移。"""
+    h = hashlib.sha1()
+    for table in sorted(schema):
+        h.update(table.encode('utf-8'))
+        for col, typ in schema[table]:
+            h.update(f'|{col}:{typ}'.encode('utf-8'))
+        h.update(b';')
+    return h.hexdigest()[:16]
+
+
+SCHEMA_FINGERPRINT = _schema_fingerprint(EXPECTED_SCHEMA)
+
+
 def _q(identifier: str) -> str:
     """SQL 标识符加双引号（转义内部双引号）。"""
     return '"' + str(identifier).replace('"', '""') + '"'
@@ -269,28 +314,90 @@ class DataStore:
         return f'DataStore({self.db_path!r})'
 
     def init_schema(self):
-        """创建所有表（幂等），并写入 schema 版本等初始元信息。"""
+        """创建/校验表结构，并对已知旧版本执行受控迁移（禁止静默 ALTER）。"""
         con = self.connect()
-        for ddl in _DDL:
-            con.execute(ddl)
-        # 兼容旧库：PIT 财务扩展字段按列幂等补齐（不改变 schema_version）
-        if self.has_table('financials', con):
-            cols = set(self._columns(con, 'financials'))
-            for col in ('deduct_net_profit', 'operate_cashflow'):
-                if col not in cols:
-                    con.execute(f'ALTER TABLE financials ADD COLUMN "{col}" DOUBLE')
         cur = self._get_meta(con, 'schema_version')
+        fp = self._get_meta(con, 'schema_fingerprint')
+
         if cur is None:
+            for ddl in _DDL:
+                con.execute(ddl)
             self._set_meta(con, {
                 'schema_version': SCHEMA_VERSION,
+                'schema_fingerprint': SCHEMA_FINGERPRINT,
                 'created_at': _now_str(),
                 'db_format': 'duckdb',
             })
-        elif cur != SCHEMA_VERSION:
+            return self
+
+        # v1 库（含云端旧缓存库）-> v2：一次性受控迁移，不静默 ALTER
+        if cur == '1':
+            self._migrate_v1_to_v2(con)
+            cur, fp = SCHEMA_VERSION, SCHEMA_FINGERPRINT
+
+        if cur != SCHEMA_VERSION:
             raise RuntimeError(
                 f'数据库 schema 版本不匹配：现有 {cur}，代码要求 {SCHEMA_VERSION}。'
+                '请检查缓存库版本，禁止跨版本静默升级。'
             )
+
+        for ddl in _DDL:
+            con.execute(ddl)
+        drift = self._schema_drift(con)
+        if drift:
+            raise RuntimeError(
+                f'数据库结构与代码不符（meta fingerprint={fp or "缺失"}，'
+                f'期望 {SCHEMA_FINGERPRINT}）：\n' + '\n'.join(drift)
+                + '\n请检查缓存库或使用受控迁移，禁止静默 ALTER。'
+            )
+        if fp != SCHEMA_FINGERPRINT:
+            self._set_meta(con, {'schema_fingerprint': SCHEMA_FINGERPRINT})
         return self
+
+    def _schema_drift(self, con) -> list[str]:
+        """对比实际表结构（列名、顺序、类型）与 _DDL 的差异。"""
+        rows = con.execute(
+            'SELECT table_name, column_name, data_type FROM duckdb_columns() '
+            'ORDER BY table_name, column_index'
+        ).fetchall()
+        actual = {}
+        for t, c, ty in rows:
+            actual.setdefault(t, []).append((c, _norm_type(ty)))
+        issues = []
+        for t, want in EXPECTED_SCHEMA.items():
+            got = actual.get(t, [])
+            # factor_panel 的因子列为动态添加，仅校验前两列固定 ID 列
+            if t == 'factor_panel':
+                got = got[:len(want)]
+            if got != want:
+                issues.append(f'表 {t} 结构漂移：实际 {got} != 期望 {want}')
+        return issues
+
+    def _migrate_v1_to_v2(self, con):
+        """v1 -> v2 受控迁移：将 financials 重建为标准列顺序并补齐扩展列。"""
+        expected = EXPECTED_SCHEMA['financials']
+        actual = self._columns(con, 'financials') if self.has_table('financials', con) else []
+        want = [c for c, _ in expected]
+        if actual != want:
+            n_before = con.execute('SELECT count(*) FROM financials').fetchone()[0]
+            selects = [
+                f'CAST("{col}" AS {typ}) AS "{col}"' if col in actual
+                else f'CAST(NULL AS {typ}) AS "{col}"'
+                for col, typ in expected
+            ]
+            sel = 'SELECT ' + ', '.join(selects) + ' FROM financials'
+            self._replace_from_select(
+                con, 'financials', sel,
+                indexes=[(x[0], x[2]) for x in _INDEXES if x[1] == 'financials'])
+            n_after = con.execute('SELECT count(*) FROM financials').fetchone()[0]
+            if n_after != n_before:
+                raise RuntimeError(f'financials 迁移行数不一致：{n_before} -> {n_after}')
+        self._set_meta(con, {
+            'schema_version': '2',
+            'schema_fingerprint': SCHEMA_FINGERPRINT,
+            'schema_migrated_at': _now_str(),
+        })
+        print('  [schema] 已受控迁移 v1 -> v2（financials 列顺序标准化）', flush=True)
 
     def has_table(self, table: str, con=None) -> bool:
         con = con or self.connect()
@@ -1599,6 +1706,44 @@ class DataStore:
         }
 
 
+    def validate(self, verbose: bool = True) -> dict:
+        """校验结构、索引、元信息与数据范围一致性；任何不一致立即抛错。"""
+        con = self.connect()
+        issues = []
+        cur = self._get_meta(con, 'schema_version')
+        fp = self._get_meta(con, 'schema_fingerprint')
+        if cur != SCHEMA_VERSION:
+            issues.append(f'schema_version: {cur} != {SCHEMA_VERSION}')
+        if fp != SCHEMA_FINGERPRINT:
+            issues.append(f'schema_fingerprint: {fp} != {SCHEMA_FINGERPRINT}')
+        issues.extend(self._schema_drift(con))
+
+        have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
+        for name, table, _ in _INDEXES:
+            if name not in have_idx:
+                issues.append(f'缺少索引 {name} ({table})')
+        for table, key in (('bars', 'bars_rows'), ('financials', 'financials_rows')):
+            meta_n = self._get_meta(con, key)
+            if meta_n is None or not self.has_table(table, con):
+                continue
+            n = con.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
+            if n != int(meta_n):
+                issues.append(f'{table} 行数 {n} != meta[{key}]={meta_n}')
+        if self.has_table('bars', con):
+            lo, hi = con.execute('SELECT min(trade_date), max(trade_date) FROM bars').fetchone()
+            for key, val in (('bars_start', lo), ('bars_end', hi)):
+                meta_v = self._get_meta(con, key)
+                if meta_v and str(val)[:10] != str(meta_v)[:10]:
+                    issues.append(f'bars {key}={meta_v} 与实际 {str(val)[:10]} 不一致')
+
+        report = {'schema_version': cur, 'schema_fingerprint': fp,
+                  'expected_fingerprint': SCHEMA_FINGERPRINT, 'issues': issues}
+        if issues:
+            raise RuntimeError('存储校验失败：\n' + '\n'.join(issues))
+        if verbose:
+            print(f'存储校验通过：schema v{cur} / {fp}，索引 {len(_INDEXES)} 个，行数与日期一致')
+        return report
+
 # ---------------------------------------------------------------------------
 # 模块级默认实例
 # ---------------------------------------------------------------------------
@@ -1776,6 +1921,7 @@ def main(argv=None):
     p_mig.add_argument('--raw-dir', default=None)
     p_mig.add_argument('--processed-dir', default=None)
     sub.add_parser('checkpoint', help='合并 WAL 并做检查点')
+    sub.add_parser('validate', help='校验存储结构、索引与元信息一致性')
     sub.add_parser('compact', help='重写数据库回收空闲块（缩小文件体积）')
 
     args = parser.parse_args(argv)
@@ -1812,6 +1958,8 @@ def main(argv=None):
         elif args.cmd == 'checkpoint':
             store.connect().execute('CHECKPOINT')
             print('checkpoint 完成')
+        elif args.cmd == 'validate':
+            store.validate()
     finally:
         store.close()
     return 0
