@@ -176,7 +176,7 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 - 环境变量 `QUANT_DB_PATH` 可覆盖默认库路径，`DUCKDB_MEMORY_LIMIT` 可覆盖默认 3GB 内存上限。
 - 命令行：`python -m src.storage info` / `sql "..."` / `checkpoint` / `compact` / `migrate`。
 - **复权对账**：新浪前复权价以最新交易日为基准，增量更新用重叠日比较库内存储价与新抓取价得到 `scale`，库内历史 OHLC 保持基准口径不重写，读取时按 `OHLC / scale` 还原为最新前复权价。
-- 下载接口带指数退避重试（默认 4 次）、分块缓存（每块 40 只股票）；`DOWNLOAD_WORKERS` 控制并发（默认 6，云端 12）。
+- 下载接口带指数退避重试（默认 4 次）、分块缓存（每块 20 只股票，可断点续传）；单只股票的不复权日线 / 前复权日线 / 市净率三路并发拉取，以摊薄云端网络 RTT；`DOWNLOAD_WORKERS` 控制外层股票并发（默认 8，云端 8；每只内部 3 路并行，总在途约 24 请求，避免上游限流）。
 
 ## GitHub Actions 与 Pages 部署
 
