@@ -11,6 +11,8 @@ name: 每日全自动研究 & Pages 发布
 # 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
 # 7. 缓存键绑定 schema_version 且禁止跨版本无限回退；恢复后立即执行受控迁移与结构校验。
 #    其中 s1 与旧哈希回退仅用于 v1->v2 一次性过渡，后续版本应删除。
+# 8. 研究完成后将更新后的 results/ 回写到 main，确保仓库状态与线上 Pages 一致；
+#    否则后续任何 push（README/报告）触发的轻量发布都会用仓库旧结果覆盖线上最新日期。
 
 on:
   schedule:
@@ -27,7 +29,7 @@ on:
         default: ""
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
   actions: write
@@ -213,6 +215,20 @@ jobs:
           PY
           test -f site/.nojekyll
           echo "SITE_SIZE=$(du -sh site | cut -f1)"
+
+      - name: 回写研究结果到仓库（保持仓库与线上一致）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/
+          if git diff --cached --quiet; then
+            echo "研究结果无变化，无需提交"
+          else
+            git commit -m "chore: daily research results $(date +%F)"
+            git pull --rebase origin main
+            git push origin HEAD:main
+            echo "研究结果已回写到 main: $(git rev-parse --short HEAD)"
+          fi
 
       - name: 保存研究结果构件
         uses: actions/upload-artifact@v4
