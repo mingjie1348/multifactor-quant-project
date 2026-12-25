@@ -125,8 +125,10 @@ FIN_CFG = {
     'max_report_age_days': 540,  # 最新有效财报报告期距信号日最大天数（约 18 个月）
     'require_positive_profit': True,  # 归母净利润 > 0（非亏损）
     # 可选扩展（默认 None 保持现行 F1 口径，详见 src/financial_scenarios.py）：
-    #   'cash_ratio_min': 0.30 → 叠加「经营现金流/归母净利 ≥ 30%」（金融豁免）
+    #   'cash_ratio_min': 0.30 → 等价回测 S3_cash：仅叠加「经营现金流/归母净利 ≥ 30%」（金融豁免），
+    #                             不额外收紧 ROE 与扣非占比（由 financial_quality_filter 保证口径一致）
     #   'scenario': {'mode': 'scenario', 'tightness': 1.0} → 启用行业×市值场景化阈值
+    #               mode 可选 base/unified/industry/mcap/scenario/redflag/redflag_tier
     'cash_ratio_min': None,
     'scenario': None,
 }
@@ -313,9 +315,17 @@ def financial_quality_filter(fin: pd.DataFrame, dates, codes, mcap_by_date: pd.D
     if c.get('scenario') is None and c.get('cash_ratio_min') is None:
         return financial_quality_table(fin, dates, c, codes=codes)
     from src.financial_scenarios import financial_quality_scenario, load_industry_group_table
-    sc = dict(c.get('scenario') or {'mode': 'unified'})
-    if c.get('cash_ratio_min') is not None and 'min_cash' not in sc:
-        sc['min_cash'] = float(c['cash_ratio_min'])
+    # 仅设置 cash_ratio_min 时严格对齐回测 S3_cash 口径：
+    # 只叠加经营现金流/归母净利下限（金融豁免），不额外收紧 ROE 与扣非占比。
+    if c.get('scenario') is None:
+        sc = {'mode': 'unified', 'min_roe': 0.0, 'min_deduct': 0.0,
+              'min_cash': float(c['cash_ratio_min']),
+              'ignore_deduct': True, 'require_deduct_positive': False,
+              'require_cash_positive': True}
+    else:
+        sc = dict(c['scenario'])
+        if c.get('cash_ratio_min') is not None and 'min_cash' not in sc:
+            sc['min_cash'] = float(c['cash_ratio_min'])
     ind_grp = load_industry_group_table(dates, codes, db_path=db_path)
     return financial_quality_scenario(fin, dates, codes, mcap_by_date, cfg=sc, ind_grp=ind_grp)
 
