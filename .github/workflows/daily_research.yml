@@ -9,6 +9,7 @@ name: 每日全自动研究 & Pages 发布
 # 4. 缓存按日滚动并仅保留最近 2 份，避免占满仓库 10GB 缓存配额；
 # 5. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
 # 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
+# 7. 缓存键绑定 schema_version 且禁止跨版本无限回退；恢复后立即执行受控迁移与结构校验。
 
 on:
   schedule:
@@ -61,6 +62,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --disable-pip-version-check -r requirements.txt
 
+      - name: 读取存储结构版本
+        id: schema
+        run: |
+          echo "version=$(python -c 'from src.storage import SCHEMA_VERSION; print(SCHEMA_VERSION)')" >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$(python -c 'from src.storage import SCHEMA_FINGERPRINT; print(SCHEMA_FINGERPRINT)')" >> "$GITHUB_OUTPUT"
+
       - name: 恢复 DuckDB 与下载分块缓存
         id: cache-data
         uses: actions/cache/restore@v4
@@ -68,10 +75,15 @@ jobs:
           path: |
             data/market.duckdb
             data/cache
-          key: quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
+          key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
-            quant-data-${{ runner.os }}-${{ hashFiles('src/storage.py') }}-
-            quant-data-${{ runner.os }}-
+            quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-
+            quant-data-${{ runner.os }}-s1-
+
+      - name: 校验存储结构（含 v1 到 v2 受控迁移）
+        run: |
+          python -c "from src.storage import get_store; store = get_store(); store.init_schema(); store.close()"
+          python -m src.storage validate
 
       - name: 清理遗留因子表（factor_panel / factor_meta）
         run: |
