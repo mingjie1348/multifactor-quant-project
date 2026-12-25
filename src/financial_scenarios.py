@@ -233,7 +233,8 @@ def financial_quality_scenario(fin: pd.DataFrame, dates, codes, mcap_by_date: pd
 
     if ind_grp is None:
         ind_grp = load_industry_group_table(dts, code_arr)
-    tier = mcap_tier_table(mcap_by_date, code_arr)
+    # 按决策日期对齐市值矩阵：回测传入全量决策日，单日/子集调用时也能保持 (n_d, n_c) 形状
+    tier = mcap_tier_table(mcap_by_date.reindex(dts), code_arr)
     t = float(c['tightness'])
 
     # 默认阈值矩阵（基础模式）
