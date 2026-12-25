@@ -352,6 +352,13 @@ class DataStore:
             )
         if fp != SCHEMA_FINGERPRINT:
             self._set_meta(con, {'schema_fingerprint': SCHEMA_FINGERPRINT})
+        # 幂等补齐核心持久表索引（factor_panel 为派生表，由 save_factors 管理）
+        have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
+        for idx_name, table, cols in _INDEXES:
+            if table == 'factor_panel' or not self.has_table(table, con):
+                continue
+            if idx_name not in have_idx:
+                con.execute(f'CREATE INDEX IF NOT EXISTS {idx_name} ON {table} ({cols})')
         return self
 
     def _schema_drift(self, con) -> list[str]:
@@ -1731,10 +1738,10 @@ class DataStore:
         )
         if not is_empty:
             have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
-            # factor_panel 为可重建派生表，云端每次会主动清理，仅对现存表校验索引
+            # factor_panel 为可重建派生表，其索引由 save_factors 管理；仅校验核心持久表索引
             checked_idx = 0
             for name, table, _ in _INDEXES:
-                if not self.has_table(table, con):
+                if table == 'factor_panel' or not self.has_table(table, con):
                     continue
                 checked_idx += 1
                 if name not in have_idx:
