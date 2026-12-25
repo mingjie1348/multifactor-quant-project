@@ -67,8 +67,8 @@ _patch_requests_timeout()
 # ---------------------------------------------------------------------------
 # 下载参数
 # ---------------------------------------------------------------------------
-CHUNK_SIZE = 40          # 每个缓存分块包含的股票数
-MAX_WORKERS = int(os.environ.get('DOWNLOAD_WORKERS', '6'))  # 并发线程数（可用环境变量 DOWNLOAD_WORKERS 覆盖）
+CHUNK_SIZE = 20          # 每个缓存分块包含的股票数（更细粒度，缩短尾块与断点续传损失）
+MAX_WORKERS = int(os.environ.get('DOWNLOAD_WORKERS', '8'))   # 外层股票并发；每只内部 3 路并行，总在途约 24 请求
 RETRY_TIMES = 4          # 单个接口重试次数
 RETRY_WAIT = 1.5         # 重试基础等待秒数（指数退避）
 PB_INDICATOR = '市净率'   # 百度股市通估值指标
@@ -243,12 +243,52 @@ def _fetch_one(code, start_c, end_c):
     """
     sym = _sina_symbol(code)
 
+    # 三路接口互不依赖，并发拉取以摊薄网络 RTT（增量更新 5000+ 只时收益显著）
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _get_raw():
+        try:
+            return _retry(ak.stock_zh_a_hist_sina, symbol=sym,
+                          start_date=start_c, end_date=end_c, adjust='')
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _get_qfq():
+        try:
+            return _retry(ak.stock_zh_a_hist_sina, symbol=sym,
+                          start_date=start_c, end_date=end_c, adjust='qfq')
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _get_pb():
+        try:
+            pb_raw = _retry(ak.stock_zh_valuation_baidu, symbol=code,
+                            indicator=PB_INDICATOR, period='全部', tries=3)
+            if pb_raw is None or pb_raw.empty:
+                return None
+            pb_df = pd.DataFrame({
+                'date': pd.to_datetime(pb_raw['date']),
+                'pb': pd.to_numeric(pb_raw['value'], errors='coerce'),
+            }).dropna()
+            pb_df = pb_df[(pb_df['date'] >= pd.Timestamp(start_c)) &
+                          (pb_df['date'] <= pd.Timestamp(end_c))]
+            pb_df = pb_df.drop_duplicates('date').sort_values('date').reset_index(drop=True)
+            if pb_df.empty:
+                return None
+            pb_df.insert(0, 'code', code)
+            return pb_df
+        except Exception:  # noqa: BLE001
+            return None
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        f_raw = ex.submit(_get_raw)
+        f_qfq = ex.submit(_get_qfq)
+        f_pb = ex.submit(_get_pb)
+        raw = f_raw.result()
+        qfq_sina = f_qfq.result()
+        pb_df = f_pb.result()
+
     # 1) 不复权日线：含成交量、成交额、流通股本、换手率
-    raw = None
-    try:
-        raw = _retry(ak.stock_zh_a_hist_sina, symbol=sym, start_date=start_c, end_date=end_c, adjust='')
-    except Exception:  # noqa: BLE001
-        raw = None
     use_tx = raw is None or raw.empty
     if use_tx:
         # 新浪缺数据的极少数股票（如 CDR 689009）：改用腾讯日线兜底
@@ -273,13 +313,8 @@ def _fetch_one(code, start_c, end_c):
         raw[c] = pd.to_numeric(raw[c], errors='coerce')
 
     # 2) 前复权日线（用于价格类因子）
-    qfq = None
-    if not use_tx:
-        try:
-            qfq = _retry(ak.stock_zh_a_hist_sina, symbol=sym, start_date=start_c, end_date=end_c, adjust='qfq')
-        except Exception:  # noqa: BLE001
-            qfq = None
-    if use_tx or qfq is None or qfq.empty:
+    qfq = None if use_tx else qfq_sina
+    if qfq is None or qfq.empty:
         qfq = _retry(ak.stock_zh_a_hist_tx, symbol=sym, start_date=start_c, end_date=end_c, adjust='qfq')
         if qfq is None or qfq.empty:
             return None, None, '前复权日线为空'
@@ -313,24 +348,7 @@ def _fetch_one(code, start_c, end_c):
     os_valid = df['outstanding_share'].where(df['outstanding_share'] > 0)
     df['turnover'] = df['turnover'].fillna(df['volume'] / os_valid)
 
-    # 4) 市净率（百度股市通，周/双周频历史数据，后续按交易日向前填充）
-    pb_df = None
-    try:
-        pb_raw = _retry(ak.stock_zh_valuation_baidu, symbol=code, indicator=PB_INDICATOR, period='全部', tries=3)
-        if pb_raw is not None and not pb_raw.empty:
-            pb_df = pd.DataFrame({
-                'date': pd.to_datetime(pb_raw['date']),
-                'pb': pd.to_numeric(pb_raw['value'], errors='coerce'),
-            }).dropna()
-            pb_df = pb_df[(pb_df['date'] >= pd.Timestamp(start_c)) & (pb_df['date'] <= pd.Timestamp(end_c))]
-            pb_df = pb_df.drop_duplicates('date').sort_values('date').reset_index(drop=True)
-            if pb_df.empty:
-                pb_df = None
-            else:
-                pb_df.insert(0, 'code', code)
-    except Exception:  # noqa: BLE001
-        pb_df = None
-
+    # 4) 市净率 pb_df 已在三路并发阶段获取（百度股市通，周/双周频历史数据）
     df.insert(0, 'code', code)
     return df.reset_index(drop=True), pb_df, None
 
