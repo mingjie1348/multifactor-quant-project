@@ -1718,30 +1718,38 @@ class DataStore:
             issues.append(f'schema_fingerprint: {fp} != {SCHEMA_FINGERPRINT}')
         issues.extend(self._schema_drift(con))
 
-        have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
-        for name, table, _ in _INDEXES:
-            if name not in have_idx:
-                issues.append(f'缺少索引 {name} ({table})')
-        for table, key in (('bars', 'bars_rows'), ('financials', 'financials_rows')):
-            meta_n = self._get_meta(con, key)
-            if meta_n is None or not self.has_table(table, con):
-                continue
-            n = con.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
-            if n != int(meta_n):
-                issues.append(f'{table} 行数 {n} != meta[{key}]={meta_n}')
-        if self.has_table('bars', con):
-            lo, hi = con.execute('SELECT min(trade_date), max(trade_date) FROM bars').fetchone()
-            for key, val in (('bars_start', lo), ('bars_end', hi)):
-                meta_v = self._get_meta(con, key)
-                if meta_v and str(val)[:10] != str(meta_v)[:10]:
-                    issues.append(f'bars {key}={meta_v} 与实际 {str(val)[:10]} 不一致')
+        # 全新空库（首次全量下载前）尚无索引与数据元信息，仅校验表结构与版本契约
+        is_empty = not any(
+            self.has_table(t, con) and con.execute(f'SELECT 1 FROM {t} LIMIT 1').fetchone()
+            for t in ('bars', 'financials')
+        )
+        if not is_empty:
+            have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
+            for name, table, _ in _INDEXES:
+                if name not in have_idx:
+                    issues.append(f'缺少索引 {name} ({table})')
+            for table, key in (('bars', 'bars_rows'), ('financials', 'financials_rows')):
+                meta_n = self._get_meta(con, key)
+                if meta_n is None or not self.has_table(table, con):
+                    continue
+                n = con.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
+                if n != int(meta_n):
+                    issues.append(f'{table} 行数 {n} != meta[{key}]={meta_n}')
+            if self.has_table('bars', con):
+                lo, hi = con.execute('SELECT min(trade_date), max(trade_date) FROM bars').fetchone()
+                for key, val in (('bars_start', lo), ('bars_end', hi)):
+                    meta_v = self._get_meta(con, key)
+                    if meta_v and str(val)[:10] != str(meta_v)[:10]:
+                        issues.append(f'bars {key}={meta_v} 与实际 {str(val)[:10]} 不一致')
 
         report = {'schema_version': cur, 'schema_fingerprint': fp,
-                  'expected_fingerprint': SCHEMA_FINGERPRINT, 'issues': issues}
+                  'expected_fingerprint': SCHEMA_FINGERPRINT, 'is_empty': is_empty,
+                  'issues': issues}
         if issues:
             raise RuntimeError('存储校验失败：\n' + '\n'.join(issues))
         if verbose:
-            print(f'存储校验通过：schema v{cur} / {fp}，索引 {len(_INDEXES)} 个，行数与日期一致')
+            scope = '空库结构' if is_empty else f'索引 {len(_INDEXES)} 个，行数与日期一致'
+            print(f'存储校验通过：schema v{cur} / {fp}，{scope}')
         return report
 
 # ---------------------------------------------------------------------------
