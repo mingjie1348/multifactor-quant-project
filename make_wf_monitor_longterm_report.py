@@ -1,1 +1,375 @@
-IiIi55Sf5oiQIFdhbGstRm9yd2FyZCDkuInlj4LmlbDjgIzmm7Tplb/mnJ/mu5rliqjmoLfmnKzlpJbnm5HmjqfjgI3kuJPpopjmiqXlkYrvvIjotKbnsL/mmajmiqXkuLvpopjvvIznuq/lhoXogZQgU1ZH77yJ44CCCgrov5DooYzvvJpweXRob24zIG1ha2Vfd2ZfbW9uaXRvcl9sb25ndGVybV9yZXBvcnQucHkKIiIiCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgc3lzCgppbXBvcnQgbnVtcHkgYXMgbnAKaW1wb3J0IHBhbmRhcyBhcyBwZAoKc3lzLnBhdGguaW5zZXJ0KDAsIG9zLnBhdGguZGlybmFtZShvcy5wYXRoLmFic3BhdGgoX19maWxlX18pKSkKZnJvbSBzcmMuY29uZmlnIGltcG9ydCBSRVNVTFRTX0RJUgpmcm9tIG1ha2VfdHJlbmRfcmVwb3J0IGltcG9ydCBSRVBPUlRfQ1NTCmZyb20gbWFrZV93Zl9tb25pdG9yX3JlcG9ydCBpbXBvcnQgc3ZnX2xpbmUsIHN2Z19iYXJzLCB0YWJsZQoKT1VUID0gb3MucGF0aC5qb2luKFJFU1VMVFNfRElSLCAnd2ZfbW9uaXRvcl9sb25ndGVybScpClJFRCwgUElORSwgT0NIUkUsIEdSRVksIEJMVUUgPSAnI0I1MzIyNycsICcjMUY2QjUyJywgJyM4QTY0MUMnLCAnIzlBOTI3RScsICcjMmM1Y2M1JwpZRUFSUyA9IGxpc3QocmFuZ2UoMjAxMywgMjAyNykpClJFR0lNRVMgPSBbKCdSMTNfMTUnLCAnMjAxM+KAkzE1JyksICgnUjE2XzE5JywgJzIwMTbigJMxOScpLAogICAgICAgICAgICgnUjIwXzIzJywgJzIwMjDigJMyMycpLCAoJ1IyNF8yNicsICcyMDI04oCTMjYnKV0KCgpkZWYgcGN0KHgsIGQ9Miwgc2lnbj1GYWxzZSk6CiAgICBpZiB4IGlzIE5vbmUgb3Igbm90IG5wLmlzZmluaXRlKHgpOgogICAgICAgIHJldHVybiAn4oCUJwogICAgcmV0dXJuIGYne3gqMTAwOisue2R9Zn0lJyBpZiBzaWduIGVsc2UgZid7eCoxMDA6LntkfWZ9JScKCgpkZWYgbnVtKHgsIGQ9Miwgc2lnbj1GYWxzZSk6CiAgICBpZiB4IGlzIE5vbmUgb3Igbm90IG5wLmlzZmluaXRlKHgpOgogICAgICAgIHJldHVybiAn4oCUJwogICAgcmV0dXJuIGYne3g6Ky57ZH1mfScgaWYgc2lnbiBlbHNlIGYne3g6LntkfWZ9JwoKCmRlZiBjbHMoeCk6CiAgICBpZiB4IGlzIE5vbmUgb3Igbm90IG5wLmlzZmluaXRlKHgpIG9yIGFicyh4KSA8IDFlLTk6CiAgICAgICAgcmV0dXJuICcnCiAgICByZXR1cm4gJ3BvcycgaWYgeCA+IDAgZWxzZSAnbmVnJwoKCmRlZiBlc2Mocyk6CiAgICByZXR1cm4gc3RyKHMpLnJlcGxhY2UoJyYnLCAnJmFtcDsnKS5yZXBsYWNlKCc8JywgJyZsdDsnKS5yZXBsYWNlKCc+JywgJyZndDsnKQoKCmRlZiByb3dfb2Yocm93cywga2V5KToKICAgIHJldHVybiBuZXh0KChyIGZvciByIGluIHJvd3MgaWYgclsna2V5J10gPT0ga2V5KSwgTm9uZSkKCgpkZWYgd2luX3N0cihyLCBmaWVsZCwgYmFzZV9rZXkpOgogICAgIiIi5Z+657q/6Ieq6Lqr55u45a+55Z+657q/55qE5rua5Yqo6IOc546H5peg5oSP5LmJ77yM5pi+56S65Li65Z+657q/5qCH6K6w44CCIiIiCiAgICBpZiByWydrZXknXSA9PSBiYXNlX2tleSBhbmQgJ3ZzX2Jhc2UnIGluIGZpZWxkOgogICAgICAgIHJldHVybiAn4oCU77yI5Z+657q/77yJJwogICAgcmV0dXJuIHBjdChyLmdldChmaWVsZCksIDEpCgoKZGVmIG1haW4oKToKICAgIFMgPSBqc29uLmxvYWQob3Blbihvcy5wYXRoLmpvaW4oT1VULCAnc3VtbWFyeS5qc29uJyksIGVuY29kaW5nPSd1dGYtOCcpKQogICAgTSwgRyA9IFNbJ3N0cmF0ZWdpZXMnXVsnbWFpbiddLCBTWydzdHJhdGVnaWVzJ11bJ2dyb3d0aCddCiAgICBNUiwgR1IgPSBNWydjb25maWdzJ10sIEdbJ2NvbmZpZ3MnXQogICAgbWIsIGdiID0gTVsnYmFzZWxpbmVfa2V5J10sIEdbJ2Jhc2VsaW5lX2tleSddCiAgICBtMCwgZzAgPSByb3dfb2YoTVIsIG1iKSwgcm93X29mKEdSLCBnYikKICAgIG1fbmF2ID0gcGQucmVhZF9jc3Yob3MucGF0aC5qb2luKE9VVCwgJ21haW5fbmF2LmNzdicpLCBpbmRleF9jb2w9MCkKICAgIGdfbmF2ID0gcGQucmVhZF9jc3Yob3MucGF0aC5qb2luKE9VVCwgJ2dyb3d0aF9uYXYuY3N2JyksIGluZGV4X2NvbD0wKQogICAgbV9yb2xsID0gcGQucmVhZF9jc3Yob3MucGF0aC5qb2luKE9VVCwgJ21haW5fcm9sbGluZzN5LmNzdicpLCBpbmRleF9jb2w9MCkKICAgIGdfcm9sbCA9IHBkLnJlYWRfY3N2KG9zLnBhdGguam9pbihPVVQsICdncm93dGhfcm9sbGluZzN5LmNzdicpLCBpbmRleF9jb2w9MCkKCiAgICAjIOS4u+etlueVpeeql+WPo+aJq+aPjwogICAgd2luX3Jvd3MgPSBzb3J0ZWQoW3IgZm9yIHIgaW4gTVIgaWYgclsndGFnJ10gPT0gJ3NjYW5fd2luZG93J10sIGtleT1sYW1iZGEgcjogclsnd2luZG93J10pCiAgICB3aW5fdGFibGUgPSB0YWJsZSgKICAgICAgICBbJ+Wbnueci+eql+WPoyjmnJ8pJywgJ+e6puWQiOW5tOaVsCcsICflhajmoLfmnKzlubTljJYnLCAn5aSP5pmuJywgJ+acieaViElDSVLmrrXlubTljJYnLCAnMeW5tOiDnOeOhyh2c+Wfuue6vyknLAogICAgICAgICAnM+W5tOiDnOeOhyh2c+Wfuue6vyknLCAnNeW5tOiDnOeOhyh2c+etieadgyknLCAn5bm05bqm6LaF6aKd6IOc546HJywgJ05XIHQnXSwKICAgICAgICBbeyflm57nnIvnqpflj6Mo5pyfKSc6IChmJzxiPld7clsid2luZG93Il19PC9iPicgaWYgclsna2V5J10gPT0gbWIgZWxzZSBmJ1d7clsid2luZG93Il19JyksCiAgICAgICAgICAn57qm5ZCI5bm05pWwJzogZid7clsid2luZG93Il0vMjUuMjouMWZ9JywKICAgICAgICAgICflhajmoLfmnKzlubTljJYnOiBwY3QoclsnYW5udWFsX3JldHVybiddKSwgJ+Wkj+aZric6IG51bShyWydzaGFycGUnXSksCiAgICAgICAgICAn5pyJ5pWISUNJUuauteW5tOWMlic6IHBjdChyLmdldCgnSUNJUl8xNV8yNl9hbm4nKSksCiAgICAgICAgICAnMeW5tOiDnOeOhyh2c+Wfuue6vyknOiB3aW5fc3RyKHIsICdyMXlfd2luX3ZzX2Jhc2UnLCBtYiksCiAgICAgICAgICAnM+W5tOiDnOeOhyh2c+Wfuue6vyknOiB3aW5fc3RyKHIsICdyM3lfd2luX3ZzX2Jhc2UnLCBtYiksCiAgICAgICAgICAnNeW5tOiDnOeOhyh2c+etieadgyknOiBwY3Qoci5nZXQoJ3I1eV93aW5fdnNfYmVuY2gnKSwgMSksCiAgICAgICAgICAn5bm05bqm6LaF6aKd6IOc546HJzogcGN0KHIuZ2V0KCd5ZWFyX3dpbl92c19iZW5jaCcpLCAxKSwKICAgICAgICAgICdOVyB0JzogZic8c3BhbiBjbGFzcz0ie2NscyhyLmdldCgidF9udzEwIikpfSI+e251bShyLmdldCgidF9udzEwIiksIDIsIFRydWUpfTwvc3Bhbj4nfQogICAgICAgICBmb3IgciBpbiB3aW5fcm93c10pCgogICAgIyDkuIrpmZDkuI7mlLbnvKnvvIjljZXnu7Tmiavmj4/vvIkKICAgIGNhcF9yb3dzID0gc29ydGVkKFtyIGZvciByIGluIE1SIGlmIHJbJ3RhZyddID09ICdzY2FuX2NhcCddLCBrZXk9bGFtYmRhIHI6IHJbJ21heF93ZWlnaHQnXSkKICAgIHNocl9yb3dzID0gc29ydGVkKFtyIGZvciByIGluIE1SIGlmIHJbJ3RhZyddID09ICdzY2FuX3NocmluayddLCBrZXk9bGFtYmRhIHI6IHJbJ3NocmluayddKQogICAgY2FwX3RhYmxlID0gdGFibGUoCiAgICAgICAgWyfljZXlm6DlrZDkuIrpmZAnLCAn5YWo5qC35pys5bm05YyWJywgJ+Wkj+aZricsICfmnInmlYhJQ0lS5q61JywgJzPlubTog5znjocodnPln7rnur8pJywgJzXlubTog5znjocodnPnrYnmnYMpJywgJ+W5tOW6pui2hemineiDnOeOhycsICdOVyB0J10sCiAgICAgICAgW3sn5Y2V5Zug5a2Q5LiK6ZmQJzogKGYnPGI+e3JbIm1heF93ZWlnaHQiXTouM2Z9PC9iPicgaWYgclsna2V5J10gPT0gbWIgZWxzZSBmJ3tyWyJtYXhfd2VpZ2h0Il06LjNmfScpLAogICAgICAgICAgJ+WFqOagt+acrOW5tOWMlic6IHBjdChyWydhbm51YWxfcmV0dXJuJ10pLCAn5aSP5pmuJzogbnVtKHJbJ3NoYXJwZSddKSwKICAgICAgICAgICfmnInmlYhJQ0lS5q61JzogcGN0KHIuZ2V0KCdJQ0lSXzE1XzI2X2FubicpKSwKICAgICAgICAgICcz5bm06IOc546HKHZz5Z+657q/KSc6IHdpbl9zdHIociwgJ3IzeV93aW5fdnNfYmFzZScsIGdiIGlmIHJbJ3N0cmF0ZWd5J10gPT0gJ2dyb3d0aCcgZWxzZSBtYiksCiAgICAgICAgICAnNeW5tOiDnOeOhyh2c+etieadgyknOiBwY3Qoci5nZXQoJ3I1eV93aW5fdnNfYmVuY2gnKSwgMSksCiAgICAgICAgICAn5bm05bqm6LaF6aKd6IOc546HJzogcGN0KHIuZ2V0KCd5ZWFyX3dpbl92c19iZW5jaCcpLCAxKSwKICAgICAgICAgICdOVyB0JzogZic8c3BhbiBjbGFzcz0ie2NscyhyLmdldCgidF9udzEwIikpfSI+e251bShyLmdldCgidF9udzEwIiksIDIsIFRydWUpfTwvc3Bhbj4nfQogICAgICAgICBmb3IgciBpbiBjYXBfcm93c10pCiAgICBzaHJfdGFibGUgPSB0YWJsZSgKICAgICAgICBbJ+aUtue8qeezu+aVsCDOuycsICflhajmoLfmnKzlubTljJYnLCAn5aSP5pmuJywgJ+acieaViElDSVLmrrUnLCAnM+W5tOiDnOeOhyh2c+Wfuue6vyknLCAnNeW5tOiDnOeOhyh2c+etieadgyknLCAn5bm05bqm6LaF6aKd6IOc546HJywgJ05XIHQnXSwKICAgICAgICBbeyfmlLbnvKnns7vmlbAgzrsnOiAoZic8Yj57clsic2hyaW5rIl06LjJmfTwvYj4nIGlmIHJbJ2tleSddID09IG1iIGVsc2UgZid7clsic2hyaW5rIl06LjJmfScpLAogICAgICAgICAgJ+WFqOagt+acrOW5tOWMlic6IHBjdChyWydhbm51YWxfcmV0dXJuJ10pLCAn5aSP5pmuJzogbnVtKHJbJ3NoYXJwZSddKSwKICAgICAgICAgICfmnInmlYhJQ0lS5q61JzogcGN0KHIuZ2V0KCdJQ0lSXzE1XzI2X2FubicpKSwKICAgICAgICAgICcz5bm06IOc546HKHZz5Z+657q/KSc6IHdpbl9zdHIociwgJ3IzeV93aW5fdnNfYmFzZScsIGdiIGlmIHJbJ3N0cmF0ZWd5J10gPT0gJ2dyb3d0aCcgZWxzZSBtYiksCiAgICAgICAgICAnNeW5tOiDnOeOhyh2c+etieadgyknOiBwY3Qoci5nZXQoJ3I1eV93aW5fdnNfYmVuY2gnKSwgMSksCiAgICAgICAgICAn5bm05bqm6LaF6aKd6IOc546HJzogcGN0KHIuZ2V0KCd5ZWFyX3dpbl92c19iZW5jaCcpLCAxKSwKICAgICAgICAgICdOVyB0JzogZic8c3BhbiBjbGFzcz0ie2NscyhyLmdldCgidF9udzEwIikpfSI+e251bShyLmdldCgidF9udzEwIiksIDIsIFRydWUpfTwvc3Bhbj4nfQogICAgICAgICBmb3IgciBpbiBzaHJfcm93c10pCgogICAgIyDogZTlkIjnvZHmoLznqLPlgaXljLrvvJrmjIkgMyDlubTog5znjofkuI7lhajmoLfmnKzlubTljJbnmoTlj4zmnaHku7bnrZvpgIkKICAgIGpvaW50ID0gW3IgZm9yIHIgaW4gTVIgaWYgclsndGFnJ10gPT0gJ2pvaW50J10KICAgIGpvaW50X3RvcCA9IHNvcnRlZChqb2ludCwga2V5PWxhbWJkYSByOiAtKHIuZ2V0KCdyM3lfd2luX3ZzX2Jhc2UnKSBvciAwKSlbOjhdCiAgICBqb2ludF90YWJsZSA9IHRhYmxlKAogICAgICAgIFsn5Y+C5pWw57uE5ZCIJywgJ+eql+WPoycsICfkuIrpmZAnLCAn5pS257ypJywgJ+WFqOagt+acrOW5tOWMlicsICfmnInmlYhJQ0lS5q61JywgJzPlubTog5znjocodnPln7rnur8pJywgJzXlubTog5znjocodnPnrYnmnYMpJywgJ05XIHQnXSwKICAgICAgICBbeyflj4LmlbDnu4TlkIgnOiAoZic8Yj57ZXNjKHJbImtleSJdKX08L2I+JyBpZiByWydrZXknXSA9PSBtYiBlbHNlIGVzYyhyWydrZXknXSkpLAogICAgICAgICAgJ+eql+WPoyc6IHJbJ3dpbmRvdyddLCAn5LiK6ZmQJzogZid7clsibWF4X3dlaWdodCJdOi4yZn0nLCAn5pS257ypJzogZid7clsic2hyaW5rIl06LjJmfScsCiAgICAgICAgICAn5YWo5qC35pys5bm05YyWJzogcGN0KHJbJ2FubnVhbF9yZXR1cm4nXSksICfmnInmlYhJQ0lS5q61JzogcGN0KHIuZ2V0KCdJQ0lSXzE1XzI2X2FubicpKSwKICAgICAgICAgICcz5bm06IOc546HKHZz5Z+657q/KSc6IHdpbl9zdHIociwgJ3IzeV93aW5fdnNfYmFzZScsIGdiIGlmIHJbJ3N0cmF0ZWd5J10gPT0gJ2dyb3d0aCcgZWxzZSBtYiksCiAgICAgICAgICAnNeW5tOiDnOeOhyh2c+etieadgyknOiBwY3Qoci5nZXQoJ3I1eV93aW5fdnNfYmVuY2gnKSwgMSksCiAgICAgICAgICAnTlcgdCc6IGYnPHNwYW4gY2xhc3M9IntjbHMoci5nZXQoInRfbncxMCIpKX0iPntudW0oci5nZXQoInRfbncxMCIpLCAyLCBUcnVlKX08L3NwYW4+J30KICAgICAgICAgZm9yIHIgaW4gam9pbnRfdG9wXSkKCiAgICAjIOWItuW6puWdl+S4juWJjeWQjuWNiuagt+acrOS4gOiHtOaApwogICAgcmVnaW1lX3N2ZyA9IHN2Z19iYXJzKAogICAgICAgIFtsYmwgZm9yIF8sIGxibCBpbiBSRUdJTUVTXSwKICAgICAgICBbKCfkuLvnrZbnlaXln7rnur8nLCBSRUQsIFttMC5nZXQoZid7a31fZXgnLCBucC5uYW4pIGZvciBrLCBfIGluIFJFR0lNRVNdKSwKICAgICAgICAgKCfmiJDplb/ln7rnur8nLCBQSU5FLCBbZzAuZ2V0KGYne2t9X2V4JywgbnAubmFuKSBmb3IgaywgXyBpbiBSRUdJTUVTXSldLAogICAgICAgIHdpZHRoPTY4MCwgaGVpZ2h0PTI2MCkKICAgIGNvbnNpc3RlbmN5X3RhYmxlID0gdGFibGUoCiAgICAgICAgWyfliIbmrrUnLCAn5Li7562W55Wl5bm05YyWJywgJ+S4u+etlueVpei2heminSh2c+etieadgyknLCAn5Li7562W55Wl5aSP5pmuJywgJ+aIkOmVv+W5tOWMlicsICfmiJDplb/otoXpop0odnPnrYnmnYMpJywgJ+aIkOmVv+Wkj+aZriddLAogICAgICAgIFt7J+WIhuautSc6IG5hbWUsICfkuLvnrZbnlaXlubTljJYnOiBwY3QobTAuZ2V0KGYne2t9X2FubicpKSwKICAgICAgICAgICfkuLvnrZbnlaXotoXpop0odnPnrYnmnYMpJzogZic8c3BhbiBjbGFzcz0ie2NscyhtMC5nZXQoZiJ7a31fZXgiKSl9Ij57cGN0KG0wLmdldChmIntrfV9leCIpLCAyLCBUcnVlKX08L3NwYW4+JywKICAgICAgICAgICfkuLvnrZbnlaXlpI/mma4nOiBudW0obTAuZ2V0KGYne2t9X3NoYXJwZScpKSwKICAgICAgICAgICfmiJDplb/lubTljJYnOiBwY3QoZzAuZ2V0KGYne2t9X2FubicpKSwKICAgICAgICAgICfmiJDplb/otoXpop0odnPnrYnmnYMpJzogZic8c3BhbiBjbGFzcz0ie2NscyhnMC5nZXQoZiJ7a31fZXgiKSl9Ij57cGN0KGcwLmdldChmIntrfV9leCIpLCAyLCBUcnVlKX08L3NwYW4+JywKICAgICAgICAgICfmiJDplb/lpI/mma4nOiBudW0oZzAuZ2V0KGYne2t9X3NoYXJwZScpKX0KICAgICAgICAgZm9yIGssIG5hbWUgaW4gUkVHSU1FUyArIFsoJ0gxXzEzXzE5JywgJ+WJjeWNiiAyMDEz4oCTMTknKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAoJ0gyXzIwXzI2JywgJ+WQjuWNiiAyMDIw4oCTMjYnKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAoJ0lDSVJfMTVfMjYnLCAn5pyJ5pWIIElDSVIg5q61IDIwMTXigJMyNicpXV0pCgogICAgIyAxNCDlubTluqbotoXpop3mnaHlvaLlm77vvIjkuLvnrZbnlaXln7rnur/vvIkKICAgIHllYXJfc3ZnID0gc3ZnX2JhcnMoW3N0cih5KVsyOl0gZm9yIHkgaW4gWUVBUlNdLAogICAgICAgICAgICAgICAgICAgICAgICBbKCfkuLvnrZbnlaXlubTluqbotoXpop0nLCBSRUQsIFttMC5nZXQoZidFWHt5fScsIG5wLm5hbikgZm9yIHkgaW4gWUVBUlNdKV0sCiAgICAgICAgICAgICAgICAgICAgICAgIHdpZHRoPTExMjAsIGhlaWdodD0yNTApCgogICAgIyAzIOW5tOa7muWKqOabsue6vwogICAgbmF2X2RhdGVzID0gbGlzdChtX3JvbGwuaW5kZXgpCiAgICByb2xsX3NlcmllcyA9IFsKICAgICAgICAoJ+S4u+Wfuue6vyBXMzYvQzAuMjUvUzAnLCBSRUQsIG1fcm9sbFttYl0udG9fbnVtcHkoZHR5cGU9ZmxvYXQpLCBOb25lKSwKICAgICAgICAoJ+mVv+eql+WPoyBXOTYvQzAuMjUvUzAnLCBPQ0hSRSwgbV9yb2xsWydXOTZfQzAuMjUwX1MwLjAwJ10udG9fbnVtcHkoZHR5cGU9ZmxvYXQpLCBOb25lKSwKICAgICAgICAoJ+i2hemVv+eql+WPoyBXMTQ0L0MwLjI1L1MwJywgQkxVRSwgbV9yb2xsWydXMTQ0X0MwLjI1MF9TMC4wMCddLnRvX251bXB5KGR0eXBlPWZsb2F0KSwgJzYsMycpLAogICAgICAgICgn5by65pS257ypIFMwLjUwJywgUElORSwgbV9yb2xsWydXMzZfQzAuMjUwX1MwLjUwJ10udG9fbnVtcHkoZHR5cGU9ZmxvYXQpLCAnMywzJyksCiAgICBdCiAgICByb2xsX3NlcmllcyA9IFsoYSwgYiwgYywgZCkgZm9yIGEsIGIsIGMsIGQgaW4gcm9sbF9zZXJpZXMgaWYgbnAuaXNmaW5pdGUoYykuYW55KCldCiAgICByb2xsX3N2ZyA9IHN2Z19saW5lKG5hdl9kYXRlcywgcm9sbF9zZXJpZXMsIHdpZHRoPTExMjAsIGhlaWdodD0yOTAsIHBjdF95PVRydWUpCgogICAgbmF2X3NlcmllcyA9IFsKICAgICAgICAoJ+S4u+etlueVpeWfuue6vycsIFJFRCwgbV9uYXZbbWJdLnRvX251bXB5KGR0eXBlPWZsb2F0KSwgTm9uZSksCiAgICAgICAgKCfnrYnmnYPln7rlh4YnLCBHUkVZLCBtX25hdlsnYmVuY2gnXS50b19udW1weShkdHlwZT1mbG9hdCksIE5vbmUpLAogICAgICAgICgn5Zyo57q/6Ieq6YCC5bqU6YCJ5Y+CJywgUElORSwgbV9uYXZbJ2FkYXB0aXZlJ10udG9fbnVtcHkoZHR5cGU9ZmxvYXQpLCAnNSwzJyksCiAgICBdCiAgICBuYXZfc3ZnID0gc3ZnX2xpbmUobGlzdChtX25hdi5pbmRleCksIG5hdl9zZXJpZXMsIHdpZHRoPTExMjAsIGhlaWdodD0yODAsIHBjdF95PUZhbHNlKQoKICAgICMg5oiQ6ZW/562W55Wl5Y+C5pWw5omr5o+P5pGY6KaBCiAgICBnX3dpbiA9IHNvcnRlZChbciBmb3IgciBpbiBHUiBpZiByWyd0YWcnXSA9PSAnc2Nhbl93aW5kb3cnXSwga2V5PWxhbWJkYSByOiByWyd3aW5kb3cnXSkKICAgIGdfc3VtbWFyeSA9IHRhYmxlKAogICAgICAgIFsn5oiQ6ZW/5Zue55yL56qX5Y+jJywgJ+WFqOagt+acrOW5tOWMlicsICflpI/mma4nLCAn5pyJ5pWISUNJUuautScsICcz5bm06IOc546HKHZz5Z+657q/KScsICc15bm06IOc546HKHZz562J5p2DKScsICdOVyB0J10sCiAgICAgICAgW3sn5oiQ6ZW/5Zue55yL56qX5Y+jJzogKGYnPGI+V3tyWyJ3aW5kb3ciXX08L2I+JyBpZiByWydrZXknXSA9PSBnYiBlbHNlIGYnV3tyWyJ3aW5kb3ciXX0nKSwKICAgICAgICAgICflhajmoLfmnKzlubTljJYnOiBwY3QoclsnYW5udWFsX3JldHVybiddKSwgJ+Wkj+aZric6IG51bShyWydzaGFycGUnXSksCiAgICAgICAgICAn5pyJ5pWISUNJUuautSc6IHBjdChyLmdldCgnSUNJUl8xNV8yNl9hbm4nKSksCiAgICAgICAgICAnM+W5tOiDnOeOhyh2c+Wfuue6vyknOiB3aW5fc3RyKHIsICdyM3lfd2luX3ZzX2Jhc2UnLCBnYiBpZiByWydzdHJhdGVneSddID09ICdncm93dGgnIGVsc2UgbWIpLAogICAgICAgICAgJzXlubTog5znjocodnPnrYnmnYMpJzogcGN0KHIuZ2V0KCdyNXlfd2luX3ZzX2JlbmNoJyksIDEpLAogICAgICAgICAgJ05XIHQnOiBmJzxzcGFuIGNsYXNzPSJ7Y2xzKHIuZ2V0KCJ0X253MTAiKSl9Ij57bnVtKHIuZ2V0KCJ0X253MTAiKSwgMiwgVHJ1ZSl9PC9zcGFuPid9CiAgICAgICAgIGZvciByIGluIGdfd2luXSkKICAgIGdfdG9wID0gc29ydGVkKEdSLCBrZXk9bGFtYmRhIHI6IC0oclsnYW5udWFsX3JldHVybiddIG9yIC05KSlbOjZdCiAgICBnX2NhcF9zaHIgPSB0YWJsZSgKICAgICAgICBbJ+WPguaVsOe7hOWQiCcsICfkuIrpmZAnLCAn5pS257ypJywgJ+WFqOagt+acrOW5tOWMlicsICfmnInmlYhJQ0lS5q61JywgJzPlubTog5znjocodnPln7rnur8pJywgJzXlubTog5znjocodnPnrYnmnYMpJywgJ05XIHQnXSwKICAgICAgICBbeyflj4LmlbDnu4TlkIgnOiAoZic8Yj57ZXNjKHJbImtleSJdKX08L2I+JyBpZiByWydrZXknXSA9PSBnYiBlbHNlIGVzYyhyWydrZXknXSkpLAogICAgICAgICAgJ+S4iumZkCc6IGYne3JbIm1heF93ZWlnaHQiXTouMmZ9JywgJ+aUtue8qSc6IGYne3JbInNocmluayJdOi4yZn0nLAogICAgICAgICAgJ+WFqOagt+acrOW5tOWMlic6IHBjdChyWydhbm51YWxfcmV0dXJuJ10pLCAn5pyJ5pWISUNJUuautSc6IHBjdChyLmdldCgnSUNJUl8xNV8yNl9hbm4nKSksCiAgICAgICAgICAnM+W5tOiDnOeOhyh2c+Wfuue6vyknOiB3aW5fc3RyKHIsICdyM3lfd2luX3ZzX2Jhc2UnLCBnYiBpZiByWydzdHJhdGVneSddID09ICdncm93dGgnIGVsc2UgbWIpLAogICAgICAgICAgJzXlubTog5znjocodnPnrYnmnYMpJzogcGN0KHIuZ2V0KCdyNXlfd2luX3ZzX2JlbmNoJyksIDEpLAogICAgICAgICAgJ05XIHQnOiBmJzxzcGFuIGNsYXNzPSJ7Y2xzKHIuZ2V0KCJ0X253MTAiKSl9Ij57bnVtKHIuZ2V0KCJ0X253MTAiKSwgMiwgVHJ1ZSl9PC9zcGFuPid9CiAgICAgICAgIGZvciByIGluIGdfdG9wXSkKCiAgICBtYSwgZ2EgPSBNWydhZGFwdGl2ZSddLCBHWydhZGFwdGl2ZSddCiAgICBhZGFwdF90YWJsZSA9IHRhYmxlKAogICAgICAgIFsn562W55WlJywgJ+iHqumAguW6lOmAieWPguW5tOWMlicsICflpI/mma4nLCAn55u45a+55Z+657q/IE5XIHQnLCAn57uT6K66J10sCiAgICAgICAgW3sn562W55WlJzogJ+S4u+etlueVpScsICfoh6rpgILlupTpgInlj4LlubTljJYnOiBwY3QobWFbJ2FubnVhbF9yZXR1cm4nXSksCiAgICAgICAgICAn5aSP5pmuJzogbnVtKG1hWydzaGFycGUnXSksCiAgICAgICAgICAn55u45a+55Z+657q/IE5XIHQnOiBmJzxzcGFuIGNsYXNzPSJ7Y2xzKG1hWyJ0X253MTBfdnNfYmFzZSJdKX0iPntudW0obWFbInRfbncxMF92c19iYXNlIl0sIDIsIFRydWUpfTwvc3Bhbj4nLAogICAgICAgICAgJ+e7k+iuuic6ICfmmL7okZfliqPkuo7lm7rlrprln7rnur8nIGlmIG1hWyd0X253MTBfdnNfYmFzZSddIDwgLTEuOTYgZWxzZSAn5peg5pi+6JGX5aKe55uKJ30sCiAgICAgICAgIHsn562W55WlJzogJ+aIkOmVv+etlueVpScsICfoh6rpgILlupTpgInlj4LlubTljJYnOiBwY3QoZ2FbJ2FubnVhbF9yZXR1cm4nXSksCiAgICAgICAgICAn5aSP5pmuJzogbnVtKGdhWydzaGFycGUnXSksCiAgICAgICAgICAn55u45a+55Z+657q/IE5XIHQnOiBmJzxzcGFuIGNsYXNzPSJ7Y2xzKGdhWyJ0X253MTBfdnNfYmFzZSJdKX0iPntudW0oZ2FbInRfbncxMF92c19iYXNlIl0sIDIsIFRydWUpfTwvc3Bhbj4nLAogICAgICAgICAgJ+e7k+iuuic6ICfmmL7okZfliqPkuo7lm7rlrprln7rnur8nIGlmIGdhWyd0X253MTBfdnNfYmFzZSddIDwgLTEuOTYgZWxzZSAn5peg5pi+6JGX5aKe55uKJ31dKQoKICAgIGJlc3RfbWFpbiA9IG1heChNUiwga2V5PWxhbWJkYSByOiByWydhbm51YWxfcmV0dXJuJ10pCiAgICBiZXN0XzN5ID0gbWF4KFtyIGZvciByIGluIE1SIGlmIHIuZ2V0KCdyM3lfd2luX3ZzX2Jhc2UnLCAtMSkgPCAwLjk5OV0sCiAgICAgICAgICAgICAgICAgIGtleT1sYW1iZGEgcjogKHIuZ2V0KCdyM3lfd2luX3ZzX2Jhc2UnKSBvciAtMSwgclsnYW5udWFsX3JldHVybiddKSkKCiAgICBodG1sID0gZicnJzwhRE9DVFlQRSBodG1sPgo8aHRtbCBsYW5nPSJ6aC1DTiI+PGhlYWQ+PG1ldGEgY2hhcnNldD0idXRmLTgiPgo8bWV0YSBuYW1lPSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLGluaXRpYWwtc2NhbGU9MSI+Cjx0aXRsZT5XYWxrLUZvcndhcmQg5LiJ5Y+C5pWwIMK3IOabtOmVv+acn+a7muWKqOagt+acrOWkluebkeaOpzwvdGl0bGU+CntSRVBPUlRfQ1NTfQo8c3R5bGU+Ci50b3BiYXJ7e3Bvc2l0aW9uOnN0aWNreTt0b3A6MDt6LWluZGV4OjQwO2JhY2tncm91bmQ6cmdiYSgyNDMsMjM5LDIyNywuOTYpO2JhY2tkcm9wLWZpbHRlcjpibHVyKDZweCk7CmJvcmRlci1ib3R0b206MXB4IHNvbGlkIHZhcigtLXJ1bGUpO3BhZGRpbmc6OHB4IHZhcigtLWd1dHRlcik7Zm9udC1zaXplOjEycHh9fQoudG9wYmFyIC5uYXZ7e21heC13aWR0aDoxMTgwcHg7bWFyZ2luOjAgYXV0bztkaXNwbGF5OmZsZXg7Z2FwOjE0cHg7YWxpZ24taXRlbXM6Y2VudGVyO292ZXJmbG93LXg6YXV0bzt3aGl0ZS1zcGFjZTpub3dyYXB9fQoudG9wYmFyIGF7e3RleHQtZGVjb3JhdGlvbjpub25lO2NvbG9yOnZhcigtLWluay0yKTtwYWRkaW5nOjNweCAwO2JvcmRlci1ib3R0b206MXB4IHNvbGlkIHRyYW5zcGFyZW50fX0KLnRvcGJhciBhOmhvdmVye3tjb2xvcjp2YXIoLS12ZXJtaWxpb24pO2JvcmRlci1ib3R0b20tY29sb3I6dmFyKC0tdmVybWlsaW9uKX19Ci50b3BiYXIgLmJyYW5ke3tmb250LWZhbWlseTp2YXIoLS1zZXJpZik7Zm9udC13ZWlnaHQ6NzAwO2NvbG9yOnZhcigtLWluayk7bGV0dGVyLXNwYWNpbmc6LjA4ZW07bWFyZ2luLXJpZ2h0OjhweH19Ci5jaGFydGJveHt7YmFja2dyb3VuZDp2YXIoLS1wYXBlci0yKTtib3JkZXI6MXB4IHNvbGlkIHZhcigtLXJ1bGUtc29mdCk7cGFkZGluZzo4cHg7bWFyZ2luOjEycHggMDtvdmVyZmxvdy14OmF1dG99fQpmb290ZXJ7e2JvcmRlci10b3A6MS41cHggc29saWQgdmFyKC0taW5rKTtmb250LXNpemU6MTEuNXB4O2NvbG9yOnZhcigtLWluay0zKTtwYWRkaW5nLXRvcDoxMnB4O21hcmdpbi10b3A6MjJweDtsaW5lLWhlaWdodDoxLjh9fQpAbWVkaWEobWF4LXdpZHRoOjYyMHB4KXt7LmtwaXN7e2dyaWQtdGVtcGxhdGUtY29sdW1uczpyZXBlYXQoMixtaW5tYXgoMCwxZnIpKX19fX0KPC9zdHlsZT48L2hlYWQ+PGJvZHk+CjxkaXYgY2xhc3M9InRvcGJhciI+PGRpdiBjbGFzcz0ibmF2Ij4KPHNwYW4gY2xhc3M9ImJyYW5kIj7ph4/ooaEgUVVBTlQgTEVER0VSPC9zcGFuPgo8YSBocmVmPSIuLi9pbmRleC5odG1sIj7pooTmtYvmgLvop4g8L2E+CjxhIGhyZWY9Ii4uL3Jlc3VsdHMvd2ZfbW9uaXRvci9yZXBvcnQuaHRtbCI+5Y6fIFdGIOebkeaOpzwvYT4KPGEgaHJlZj0iI3MxIj7lj6PlvoQ8L2E+PGEgaHJlZj0iI3MyIj7nqpflj6M8L2E+PGEgaHJlZj0iI3MzIj7kuIrpmZDkuI7mlLbnvKk8L2E+CjxhIGhyZWY9IiNzNCI+5Yi25bqm5Z2XPC9hPjxhIGhyZWY9IiNzNSI+5oiQ6ZW/5a+554WnPC9hPjxhIGhyZWY9IiNzNiI+6LCD5Y+C5qOA6aqMPC9hPgo8L2Rpdj48L2Rpdj4KPGRpdiBjbGFzcz0id3JhcCI+CjxoZWFkZXI+CjxkaXYgY2xhc3M9ImhkLWtpY2tlciI+6YeP6KGhIFFVQU5UIExFREdFUiDCtyDlj4LmlbDnqLPlrprmgKfkuJPpopg8L2Rpdj4KPGgxPldhbGstRm9yd2FyZCDkuInlj4LmlbAgwrcg5pu06ZW/5pyf5rua5Yqo5qC35pys5aSW55uR5o6nPC9oMT4KPGRpdiBjbGFzcz0ibWV0YSI+5pWw5o2u5Yy66Ze0IHtTWydkYXRhX3JhbmdlJ11bMF19IH4ge1NbJ2RhdGFfcmFuZ2UnXVsxXX3vvIh7U1snbl9yZWJhbCddfSDkuKrosIPku5Pml6XvvIkgwrcK6K+E5Lyw6LW354K5IHtTWydldmFsX3N0YXJ0J11977yIMTQg5Liq5bm05bqmIC8gNCDkuKrliLbluqblnZfvvIkgwrcg5pyJ5pWIIElDSVIg5q61IHtTWydlZmZlY3RpdmVfaWNpcl9zdGFydCddfSDotbcgwrcK5rua5Yqo56qX5Y+jIDEgLyAzIC8gNSDlubQgwrcg5pWw5o2u5rqQ77ya5pys5ZywIER1Y2tEQu+8iEFLU2hhcmUg5YWN6LS55rqQ77yJPC9kaXY+CjwvaGVhZGVyPgoKPGRpdiBjbGFzcz0idGxkciI+CjxoMj7moLjlv4Pnu5Porro8L2gyPgo8cD7mioror4TkvLDku44gMjAxNiDliY3np7vliLAgMjAxM+OAgeaKiuWbnueci+eql+WPo+aJqeWIsCAxNDQg5pyf77yI57qmIDEyIOW5tO+8ieOAgeW5tuaKiua7muWKqOiDnOeOh+aLiemVv+WIsCAzIOW5tOS4jiA1IOW5tOWQju+8jArnjrDooYzkuLvnrZbnlaUgPGI+e21ifTwvYj7vvIjlhajmoLfmnKwge3BjdChtMFsnYW5udWFsX3JldHVybiddKX3vvIzlpI/mma4ge251bShtMFsnc2hhcnBlJ10pfe+8jAozIOW5tC81IOW5tOa7muWKqOi3kei1ouetieadgyB7cGN0KG0wLmdldCgncjN5X3dpbl92c19iZW5jaCcpLDEpfSAvIHtwY3QobTAuZ2V0KCdyNXlfd2luX3ZzX2JlbmNoJyksMSl977yJCuS7jeaYr+acgOS8mOeahOeos+WBpemAieaLqeS5i+S4gOOAgjxiPuS4ieS4quaWsOWPkeeOsDwvYj7vvJrikaAg5Zue55yL56qX5Y+j5ouJ6ZW/5YiwIDYwIOacn+S7peS4iuWHuueOsOe7n+iuoeaYvuiRl+eahOaUtuebiuihsOWHjwrvvIhXOTYvVzEyMC9XMTQ0IOebuOWvueWfuue6vyBOVyB0PXtudW0ocm93X29mKE1SLCdXOTZfQzAuMjUwX1MwLjAwJykuZ2V0KCd0X253MTAnKSwyLFRydWUpfSB+CntudW0ocm93X29mKE1SLCdXMTQ0X0MwLjI1MF9TMC4wMCcpLmdldCgndF9udzEwJyksMixUcnVlKX3vvInvvIzplb/orrDlv4bkuI3pgILlkIjmnKznrZbnlaXvvJsK4pGhIOS4u+etlueVpeaUtuebiumbhuS4reWcqOWJjeWNiuaute+8iDIwMTPigJMxOSB7cGN0KG0wLmdldCgnSDFfMTNfMTlfYW5uJykpfSB2cyAyMDIw4oCTMjYge3BjdChtMC5nZXQoJ0gyXzIwXzI2X2FubicpKX3vvInvvIwKUjIw4oCTMjMg5Yi25bqm5Z2X6LaF6aKdIHtwY3QobTAuZ2V0KCdSMjBfMjNfZXgnKSwyLFRydWUpfe+8mwrikaIg5oiQ6ZW/562W55Wl5ZyoIEMxNSUg5LiL5Yqg5YWl6L275bqm5pS257ypIFMwLjIwIOWPr+WNh+iHsyB7cGN0KHJvd19vZihHUiwnVzM2X0MwLjE1MF9TMC4yMCcpWydhbm51YWxfcmV0dXJuJ10pfQrvvIhOVyB0PXtudW0ocm93X29mKEdSLCdXMzZfQzAuMTUwX1MwLjIwJykuZ2V0KCd0X253MTAnKSwyLFRydWUpfe+8jOS4jeaYvuiRl++8ie+8jOWIl+S4uuinguWvn+mhueOAggo8Yj7nu5PorrrvvJrkuI3osIPlj4LvvIznu7TmjIHnjrDooYwgVzM2IC8gQzAuMjUgLyBTMO+8iOaIkOmVvyBXMzYgLyBDMC4xNSAvIFMw77yJ44CCPC9iPjwvcD4KPGRpdiBjbGFzcz0ia3BpcyI+CjxkaXYgY2xhc3M9ImtwaSI+PGRpdiBjbGFzcz0idiI+e3BjdChtMFsnYW5udWFsX3JldHVybiddKX08L2Rpdj48ZGl2IGNsYXNzPSJsIj7kuLvnrZbnlaXln7rnur/lhajmoLfmnKzlubTljJbvvIgyMDEz4oCTMjbvvIk8L2Rpdj48L2Rpdj4KPGRpdiBjbGFzcz0ia3BpIj48ZGl2IGNsYXNzPSJ2Ij57cGN0KG0wLmdldCgnSUNJUl8xNV8yNl9hbm4nKSl9PC9kaXY+PGRpdiBjbGFzcz0ibCI+5pyJ5pWIIElDSVIg5q615bm05YyW77yIMjAxNeKAkzI277yJPC9kaXY+PC9kaXY+CjxkaXYgY2xhc3M9ImtwaSI+PGRpdiBjbGFzcz0idiI+e3BjdChtMC5nZXQoJ3IzeV93aW5fdnNfYmVuY2gnKSwxKX08L2Rpdj48ZGl2IGNsYXNzPSJsIj4zIOW5tOa7muWKqOi2hemineiDnOeOh++8iHZzIOetieadg++8iTwvZGl2PjwvZGl2Pgo8ZGl2IGNsYXNzPSJrcGkiPjxkaXYgY2xhc3M9InYiPntudW0obWFbJ3RfbncxMF92c19iYXNlJ10sMixUcnVlKX08L2Rpdj48ZGl2IGNsYXNzPSJsIj7lnKjnur/oh6rpgILlupTpgInlj4IgTlcgdO+8iHZzIOWfuue6v++8iTwvZGl2PjwvZGl2Pgo8L2Rpdj4KPC9kaXY+Cgo8c2VjdGlvbiBpZD0iczEiPjxoMiBjbGFzcz0ic2VjIj4wMSDCtyDlj6PlvoTkuI7plb/mnJ/mianlsZU8L2gyPgo8cD7mnKzkuJPpopjnm7jlr7nml6LmnIkgPGEgaHJlZj0iLi4vcmVzdWx0cy93Zl9tb25pdG9yL3JlcG9ydC5odG1sIj4yMDE24oCTMjAyNiDnm5Hmjqc8L2E+IOWBmuS6huS6lOmhueaJqeWxle+8jArlm57mtYvlj6PlvoTlrozlhajkuI3lj5jvvIhUKzEg5byA55uY44CBMTAg5pel5oyB5pyJ44CB5Y+M6L655oiQ5pys44CBUElUIOi0ouWKoei0qOmHj+ehrOi/h+a7pOOAgeaApei3jOeGlOaWreaLqeaXtu+8m+aIkOmVv+etlueVpSBUb3A1ICsgTUEyMCDmi6nml7bvvInvvJo8L3A+Cjx0YWJsZT48dGhlYWQ+PHRyPjx0aD7nu7TluqY8L3RoPjx0aD7ljp/nm5Hmjqc8L3RoPjx0aD7mnKzmrKHplb/mnJ/nm5Hmjqc8L3RoPjwvdHI+PC90aGVhZD48dGJvZHk+Cjx0cj48dGQ+6K+E5Lyw6LW354K5PC90ZD48dGQ+MjAxNi0wMS0wMe+8iDExIOW5tOW6pu+8iTwvdGQ+PHRkPjIwMTMtMDEtMDHvvIgxNCDlubTluqYgLyAzNDAg6LCD5LuT5pel77yJPC90ZD48L3RyPgo8dHI+PHRkPuWbnueci+eql+WPozwvdGQ+PHRkPjEy4oCTNzIg5pyf77yI57qmIDAuNeKAkzYg5bm077yJPC90ZD48dGQ+MTLigJMxNDQg5pyf77yI57qmIDAuNeKAkzEyIOW5tO+8ie+8jOaWsOWiniA5NiAvIDEyMCAvIDE0NDwvdGQ+PC90cj4KPHRyPjx0ZD7mu5rliqjor4TkvLDnqpflj6M8L3RkPjx0ZD4yNDIg5pel77yIMSDlubTvvIk8L3RkPjx0ZD4yNDIgLyA3MjYgLyAxMjEwIOaXpe+8iDEgLyAzIC8gNSDlubTvvIkrIOa7muWKqOWkj+aZrjwvdGQ+PC90cj4KPHRyPjx0ZD7liLbluqbliIblnZc8L3RkPjx0ZD4yIOW5tOS4gOWdl++8iDUg5Z2X77yJPC90ZD48dGQ+M+KAkzQg5bm05LiA5Z2X77yINCDlnZfvvIkrIOWJjeWQjuWNiuagt+acrCArIOacieaViCBJQ0lSIOautTwvdGQ+PC90cj4KPHRyPjx0ZD7lnKjnur/osIPlj4Lmo4Dpqow8L3RkPjx0ZD4yMDE4IOi1tzwvdGQ+PHRkPjIwMTYg6LW377yI5q+P5bm05Yid55So6L+H5Y67IDMg5bm05bey5a6e546w5YeA5YC86YCJ5Y+C77yJPC90ZD48L3RyPgo8L3Rib2R5PjwvdGFibGU+CjxkaXYgY2xhc3M9Indhcm5ib3giPjxiPumihOeDreacn+ivtOaYjjwvYj7vvJrmnYPph43lh73mlbDopoHmsYLlt7LliLDmnJ8gSUMg5LiN5bCR5LqOIHtTWyd3YXJtdXBfcGVyaW9kcyddfSDmnJ/vvIwKMjAxMyDlubTotbfliY3nuqYgMiDlubTkuLrnrYnmnYPpooTng63vvJvotoXplb/nqpflj6PvvIg5NiAvIDEyMCAvIDE0NCDmnJ/vvInlnKggMjAxNSDlubTliY3lkIzmoLflpITkuo7muJDov5vmiannqpfpmLbmrrXjgIIK5Zug5q2k5Yik5pat44CM5pyJ5pWIIElDSVIg5q6144CN5bqU5LulIDIwMTUtMDEtMDEg5LmL5ZCO55qEIHtwY3QobTAuZ2V0KCdJQ0lSXzE1XzI2X2FubicpKX0g5Li65YeG77yM6YG/5YWN5oqK6aKE54Ot5pyf6K+v6K+75Li6562W55Wl6KGo546w44CCPC9kaXY+Cjwvc2VjdGlvbj4KCjxzZWN0aW9uIGlkPSJzMiI+PGgyIGNsYXNzPSJzZWMiPjAyIMK3IOWbnueci+eql+WPo++8mjEyIOKGkiAxNDQg5pyfPC9oMj4KPHA+5Zue55yL56qX5Y+j5Yaz5a6aIElDSVIg5Lyw6K6h55qE44CM6K6w5b+G6ZW/5bqm44CN44CC56qX5Y+j6L+H55+t5piT6L+95Zmq5aOw77yM6L+H6ZW/5YiZ5a+56aOO5qC85YiH5o2i5Y+N5bqU6L+f6ZKd44CCCuS7jiAxMiDmnJ/kuIDot6/mi4nliLAgMTQ0IOacn++8jOeOsOihjCAzNiDmnJ/vvIh7cGN0KG0wWydhbm51YWxfcmV0dXJuJ10pfe+8ieWkhOS6juWFqOagt+acrOW5tOWMluS4juacieaViCBJQ0lSIOautQrvvIh7cGN0KG0wLmdldCgnSUNJUl8xNV8yNl9hbm4nKSl977yJ55qE56iz5YGl6auY5L2N77yb56qX5Y+j5ouJ6ZW/5YiwIDYwIOacn+S7peS4iuWImeWHuueOsOe7n+iuoeaYvuiRl+eahOaUtuebiuihsOWHj++8jApXOTYgLyBXMTIwIC8gVzE0NCDlhajmoLfmnKzlubTljJbku4Uge3BjdChyb3dfb2YoTVIsJ1c5Nl9DMC4yNTBfUzAuMDAnKVsnYW5udWFsX3JldHVybiddKX0gLwp7cGN0KHJvd19vZihNUiwnVzEyMF9DMC4yNTBfUzAuMDAnKVsnYW5udWFsX3JldHVybiddKX0gLwp7cGN0KHJvd19vZihNUiwnVzE0NF9DMC4yNTBfUzAuMDAnKVsnYW5udWFsX3JldHVybiddKX3vvIwK55u45a+55Z+657q/IE5XIHQg5YiG5Yir5Li6IHtudW0ocm93X29mKE1SLCdXOTZfQzAuMjUwX1MwLjAwJylbJ3RfbncxMCddLDIsVHJ1ZSl9IC8Ke251bShyb3dfb2YoTVIsJ1cxMjBfQzAuMjUwX1MwLjAwJylbJ3RfbncxMCddLDIsVHJ1ZSl9IC8Ke251bShyb3dfb2YoTVIsJ1cxNDRfQzAuMjUwX1MwLjAwJylbJ3RfbncxMCddLDIsVHJ1ZSl944CCCumVv+acn+WPo+W+hOS4i+OAjOiusOW/hui/h+mVv+OAjeavlOOAjOiusOW/hui/h+efreOAjeabtOS8pOaUtuebiuOAgjwvcD4Ke3dpbl90YWJsZX0KPGgzPjMg5bm05rua5Yqo5bm05YyW5pS255uK77yI5q+PIDIwIOS6pOaYk+aXpemHh+agt++8iTwvaDM+CjxkaXYgY2xhc3M9ImNoYXJ0Ym94Ij57cm9sbF9zdmd9PC9kaXY+CjxwIGNsYXNzPSJzbWFsbCI+5Zu+5LitIDMg5bm05rua5Yqo56qX5Y+j6L+H5ruk5LqG55+t5pyf6aOO5qC85omw5Yqo77yb6LaF6ZW/56qX5Y+j77yIVzk2IC8gVzE0NO+8ieabsue6v+mVv+acn+S9jeS6juWfuue6v+S4i+aWue+8jOWNsOivgemVv+iusOW/huWPguaVsOeahOaMgee7reaLlue0r+OAgjwvcD4KPC9zZWN0aW9uPgoKPHNlY3Rpb24gaWQ9InMzIj48aDIgY2xhc3M9InNlYyI+MDMgwrcg5Y2V5Zug5a2Q5LiK6ZmQ5LiO5p2D6YeN5pS257ypPC9oMj4KPGgzPuWNleWboOWtkOS4iumZkO+8iHdpbmRvdz0zNiwgc2hyaW5rPTDvvIk8L2gzPgp7Y2FwX3RhYmxlfQo8aDM+5p2D6YeN5pS257yp57O75pWwIM6777yId2luZG93PTM2LCBtYXhfd2VpZ2h0PTAuMjXvvIk8L2gzPgp7c2hyX3RhYmxlfQo8cD7ljZXlm6DlrZDkuIrpmZDmlL7lrr3liLAgMC41MCAvIDEuMDAg5pe25YWo5qC35pys5bm05YyWIHtwY3QoYmVzdF9tYWluWydhbm51YWxfcmV0dXJuJ10pfe+8iAo8Y29kZT57ZXNjKGJlc3RfbWFpblsna2V5J10pfTwvY29kZT7vvIznm7jlr7nln7rnur8gTlcgdD17bnVtKGJlc3RfbWFpbi5nZXQoJ3RfbncxMCcpLDIsVHJ1ZSl977yM5LiN5pi+6JGX77yJ77yMCuS9hiBDMC4xNSDlj4rku6XkuIvmmI7mmL7okL3lkI7vvIh0PXtudW0ocm93X29mKE1SLCdXMzZfQzAuMTUwX1MwLjAwJykuZ2V0KCd0X253MTAnKSwyLFRydWUpfe+8ie+8mwrnjrDooYwgQzAuMjUg5LuN5aSE5bmz5Y+w5Yy644CC5pS257yp57O75pWwIM67IOS4gOaXpuWkp+S6jiAw77yM5YWo5qC35pys5bm05YyW5LiA5b6L6ZmN6IezCntwY3QobWluKHJbJ2FubnVhbF9yZXR1cm4nXSBmb3IgciBpbiBzaHJfcm93cykpfeKAk3twY3QobWF4KHJbJ2FubnVhbF9yZXR1cm4nXSBmb3IgciBpbiBzaHJfcm93cykpfQrvvIhOVyB0PXtudW0obWF4KHJbJ3RfbncxMCddIGZvciByIGluIHNocl9yb3dzKSwyLFRydWUpfSB+IHtudW0obWluKHJbJ3RfbncxMCddIGZvciByIGluIHNocl9yb3dzKSwyLFRydWUpfe+8ie+8jAror7TmmI7lkJHnrYnmnYPlm57pgIDkvJrnqIDph4ogSUNJUiDnmoTmnInmlYjkv6Hmga/vvIzkuLvnrZbnlaXnu7TmjIEgUzDjgII8L3A+CjxoMz7kuInnu7TogZTlkIjnvZHmoLzvvJozIOW5tOa7muWKqOiDnOeOh+acgOmrmCA4IOe7hDwvaDM+Cntqb2ludF90YWJsZX0KPHAgY2xhc3M9InNtYWxsIj7ogZTlkIjnvZHmoLzopobnm5Ygd2luZG934oiIe3szNiw2MCw5NiwxMjB9fSDDlyBjYXDiiIh7ezAuMTUsMC4yNSwwLjUwfX0gw5cgc2hyaW5r4oiIe3swLDAuMjUsMC41MH1977yMCuWFsSB7bGVuKGpvaW50KX0g57uE77yb5oyJIDMg5bm05rua5Yqo55u45a+55Z+657q/6IOc546H5o6S5bqP44CC5pyA6auY6IOc546H57uE5ZCIIHtlc2MoYmVzdF8zeVsna2V5J10pfSDnmoQgTlcgdCDku43kuLoKe251bShiZXN0XzN5LmdldCgndF9udzEwJyksMixUcnVlKX3vvIzkuI3mnoTmiJDnu5/orqHmmL7okZfnmoTosIPlj4Lkvp3mja7jgII8L3A+Cjwvc2VjdGlvbj4KCjxzZWN0aW9uIGlkPSJzNCI+PGgyIGNsYXNzPSJzZWMiPjA0IMK3IOmVv+WItuW6puWdl+S4juWJjeWQjuWNiuagt+acrOS4gOiHtOaApzwvaDI+CjxwPuaKiiAxNCDlubTliIfmiJAgNCDkuKogM+KAkzQg5bm05Yi25bqm5Z2X77yM5bm25YGaIDIwMTPigJMxOSAvIDIwMjDigJMyNiDliY3lkI7ljYrmoLfmnKzlr7nnhafvvIwK5qOA6aqM5Z+657q/5pS255uK5piv5ZCm5Y+q5p2l6Ieq5p+Q5LiA5q616KGM5oOF44CCPC9wPgo8ZGl2IGNsYXNzPSJjaGFydGJveCI+e3JlZ2ltZV9zdmd9PC9kaXY+Cntjb25zaXN0ZW5jeV90YWJsZX0KPHA+5Li7562W55Wl5Z+657q/5ZGI546w5piO5pi+55qE5YmN5ZCO5q616KGw5YeP77ya5YmN5Y2KIDIwMTPigJMxOSDlubTljJYge3BjdChtMC5nZXQoJ0gxXzEzXzE5X2FubicpKX0K77yI6LaF6aKdIHtwY3QobTAuZ2V0KCdIMV8xM18xOV9leCcpLDIsVHJ1ZSl977yJ77yM5ZCO5Y2KIDIwMjDigJMyNiDpmY3oh7Mge3BjdChtMC5nZXQoJ0gyXzIwXzI2X2FubicpKX0K77yI6LaF6aKdIHtwY3QobTAuZ2V0KCdIMl8yMF8yNl9leCcpLDIsVHJ1ZSl977yJ77yM5YW25LitIFIyMOKAkzIzIOaYr+WUr+S4gOi3kei+k+etieadg+eahOWItuW6puWdlwrvvIh7cGN0KG0wLmdldCgnUjIwXzIzX2V4JyksMixUcnVlKX3vvInvvJtSMjTigJMyNiDlm57ljYfoh7Mge3BjdChtMC5nZXQoJ1IyNF8yNl9leCcpLDIsVHJ1ZSl944CCCuaIkOmVv+etlueVpeWImeabtOWdh+ihoe+8jOWQjuWNiiAyMDIw4oCTMjYg5bm05YyWIHtwY3QoZzAuZ2V0KCdIMl8yMF8yNl9hbm4nKSl9IOS7jemrmOS6juWJjeWNiiB7cGN0KGcwLmdldCgnSDFfMTNfMTlfYW5uJykpfeOAgjwvcD4KPGgzPuS4u+etlueVpeWfuue6vyAxNCDkuKrlubTluqbotoXpop3vvIjnm7jlr7nnrYnmnYPln7rlh4bvvIznmb7liIbngrnvvIk8L2gzPgo8ZGl2IGNsYXNzPSJjaGFydGJveCI+e3llYXJfc3ZnfTwvZGl2Pgo8cCBjbGFzcz0ic21hbGwiPuW5tOW6pui2hemineiDnOeOhyB7cGN0KG0wLmdldCgneWVhcl93aW5fdnNfYmVuY2gnKSwxKX3vvIh7c3VtKDEgZm9yIHkgaW4gWUVBUlMgaWYgKG0wLmdldChmJ0VYe3l9Jykgb3IgLTkpPjApfS97bGVuKFlFQVJTKX0g5bm077yJ77yMCuW5tOW6pui2hemineS4reS9jeaVsCB7cGN0KG0wLmdldCgneWVhcl9leF9tZWRpYW4nKSwyLFRydWUpfeOAgjwvcD4KPC9zZWN0aW9uPgoKPHNlY3Rpb24gaWQ9InM1Ij48aDIgY2xhc3M9InNlYyI+MDUgwrcg5oiQ6ZW/562W55Wl5ZCM5Y+j5b6E5a+554WnPC9oMj4KPHA+5oiQ6ZW/562W55Wl546w6KGM5Z+657q/IDxiPntnYn08L2I+77yI5YWo5qC35pysIHtwY3QoZzBbJ2FubnVhbF9yZXR1cm4nXSl977yM5aSP5pmuIHtudW0oZzBbJ3NoYXJwZSddKX3vvInvvIwK5ZCM5qC35Zyo5pu06ZW/56qX5Y+j5LiO5pu06ZW/5pyf5Yi25bqm5Z2X5LiL5qOA6aqM44CCPC9wPgp7Z19zdW1tYXJ5fQo8aDM+5YWo5qC35pys5bm05YyW5pyA6auYIDYg57uEPC9oMz4Ke2dfY2FwX3Nocn0KPHAgY2xhc3M9InNtYWxsIj7miJDplb/msaDlhoXplb/nqpflj6PvvIhXOTbigJMxNDTvvInlkIzmoLfmsqHmnInnqLPlrprkvJjlir/vvIzkvYbovbvluqbmlLbnvKnlgLzlvpforrDlvZXvvJoK5ZyoIEMwLjE1IOS4i+WPliBTMC4yMCDnmoTlhajmoLfmnKzlubTljJYge3BjdChyb3dfb2YoR1IsJ1czNl9DMC4xNTBfUzAuMjAnKVsnYW5udWFsX3JldHVybiddKX0K77yI5pyJ5pWIIElDSVIg5q61IHtwY3Qocm93X29mKEdSLCdXMzZfQzAuMTUwX1MwLjIwJykuZ2V0KCdJQ0lSXzE1XzI2X2FubicpKX3vvIwKMyDlubTmu5rliqjnm7jlr7nln7rnur/og5znjocge3BjdChyb3dfb2YoR1IsJ1czNl9DMC4xNTBfUzAuMjAnKS5nZXQoJ3IzeV93aW5fdnNfYmFzZScpLDEpfe+8ie+8jArovoPnjrDooYzln7rnur/pq5gge3BjdChyb3dfb2YoR1IsJ1czNl9DMC4xNTBfUzAuMjAnKVsnYW5udWFsX3JldHVybiddIC0gZzBbJ2FubnVhbF9yZXR1cm4nXSwyLFRydWUpfe+8jArkvYYgTlcgdD17bnVtKHJvd19vZihHUiwnVzM2X0MwLjE1MF9TMC4yMCcpWyd0X253MTAnXSwyLFRydWUpfSDmnKrovr7nu5/orqHmmL7okZfvvIwK5Zug5q2k5LuF5L2c5L2O5o2i5omL6KeC5a+f5Y+Y5L2T77yM5oiQ6ZW/562W55Wl6buY6K6k5LuN57u05oyBIHtnYn3jgII8L3A+Cjwvc2VjdGlvbj4KCjxzZWN0aW9uIGlkPSJzNiI+PGgyIGNsYXNzPSJzZWMiPjA2IMK3IOWcqOe6v+iHqumAguW6lOmAieWPgu+8muabtOmVv+WRqOacn+S7jeaXoOWinuebijwvaDI+CjxwPuavj+W5tOWIneS7heeUqOi/h+WOuyAzIOW5tOW3suWunueOsOaXpeaUtuebiuaMkemAieWkj+aZruacgOmrmOeahOWPguaVsOe7hO+8jOS4i+S4gOW5tOaMgeacie+8iOaXoOWJjeinhu+8ieOAggrmiormo4Dpqozotbfngrnku44gMjAxOCDliY3np7vliLAgMjAxNiDlkI7vvIzkuKTlpZfnrZbnlaXnmoToh6rpgILlupTlh4DlgLzpg73lpKfluYXokL3lkI7lm7rlrprln7rnur/jgII8L3A+CnthZGFwdF90YWJsZX0KPGRpdiBjbGFzcz0iY2hhcnRib3giPntuYXZfc3ZnfTwvZGl2Pgo8cCBjbGFzcz0ic21hbGwiPuWHgOWAvOabsue6v+aYvuekuu+8muWPguaVsOOAjOaLqeS8mOOAjeWcqOagt+acrOWGhei/vemrmOOAgeWcqOWItuW6puWIh+aNouaXtuWPjeWkjemUmemFje+8jArplb/mnJ/mu5rliqjnm5HmjqfkuIvku43lupTlnZrmjIHlm7rlrprkuJTnu4/ov4fmoLfmnKzlpJbpqozor4HnmoTlj4LmlbDjgII8L3A+Cjwvc2VjdGlvbj4KCjxzZWN0aW9uIGlkPSJzNyI+PGgyIGNsYXNzPSJzZWMiPjA3IMK3IOmjjumZqeaPkOekuuS4juWkjeeOsDwvaDI+CjxkaXYgY2xhc3M9Indhcm4iPjx1bD4KPGxpPjxiPuagt+acrOmVv+W6puS4iumZkDwvYj7vvJrmnKzlnLDooYzmg4Xoh6ogMjAxMi0wMS0wNCDotbfvvIwxNCDlubTlj6ropobnm5bnuqbkuKTova7lrozmlbTniZvnhorvvJsxNDQg5pyf5Zue55yL56qX5Y+j55qE5pyJ5pWIIElDSVIg5Y6G5Y+y5LiN6Laz77yM5pep5pyf57uT5p6c5Y+X5riQ6L+b5omp56qX5b2x5ZON44CCPC9saT4KPGxpPjxiPumihOeDreS4juWkmumHjeajgOmqjDwvYj7vvJrliY0gMjQg5pyf5Li6562J5p2D6aKE54Ot77yb5pys5LiT6aKY5q+U6L6DIHtsZW4oTVIpfe+8iOS4u++8iSsge2xlbihHUil977yI5oiQ6ZW/77yJ57uE5Y+C5pWw77yM5a2Y5Zyo5aSa6YeN5q+U6L6D5YGP5beu77yM5Lu75L2V5Y2V5LiAIHx0fCAmbHQ7IDIg55qE5LyY5Yqj6YO95LiN5bqU6Kej6K+75Li656iz5a6aIGFscGhh44CCPC9saT4KPGxpPjxiPuaVsOaNruWPo+W+hDwvYj7vvJrlhY3otLnlhazlvIDmupDml6DlrozmlbTljoblj7IgU1Qg54q25oCB77yI5Lul5b2T5YmN5ZCN56ew6L+R5Ly877yJ77yM6KGM5Lia5pig5bCEIDIwMTPigJMyMDE4IOimhuebluWBj+S9ju+8m+WHgOWAvOWQqyBUKzEg5byA55uY5oiQ5Lqk5LiO5Y+M6L655oiQ5pys5YGH6K6+77yM5pyq6K6h5Yay5Ye75oiQ5pys44CCPC9saT4KPGxpPjxiPue7k+iuuui+ueeVjDwvYj7vvJrplb/mnJ/nm5HmjqfmlK/mjIHjgIznu7TmjIHnjrDooYzlj4LmlbDjgIHkuI3lgZrlnKjnur/osIPlj4LjgI3vvIzkuI3kv53or4HmnKrmnaXliLbluqbkuIsgVzM2L0MwLjI1L1MwIOS7jeacgOS8mOOAgjwvbGk+CjwvdWw+PC9kaXY+CjxwIGNsYXNzPSJzbWFsbCI+5aSN546w77yaPGNvZGU+cnVuX3dmX21vbml0b3JfbG9uZ3Rlcm0ucHk8L2NvZGU+IOKGkiA8Y29kZT5tYWtlX3dmX21vbml0b3JfbG9uZ3Rlcm1fcmVwb3J0LnB5PC9jb2RlPu+8mwrmoLjlv4PmlbDmja4gPGNvZGU+cmVzdWx0cy93Zl9tb25pdG9yX2xvbmd0ZXJtL3N1bW1hcnkuanNvbjwvY29kZT7jgIE8Y29kZT5tYWluX2NvbmZpZ3MuY3N2PC9jb2RlPuOAgTxjb2RlPmdyb3d0aF9jb25maWdzLmNzdjwvY29kZT7jgIEKPGNvZGU+bWFpbl9yb2xsaW5nX2RpYWcuY3N2PC9jb2RlPuOAgTxjb2RlPmdyb3d0aF9yb2xsaW5nX2RpYWcuY3N2PC9jb2RlPuOAgjwvcD4KPC9zZWN0aW9uPgoKPGZvb3Rlcj7mlbDmja7mnaXmupDvvJrmnKzlnLAgRHVja0RC77yIQUtTaGFyZSDlhY3otLnmupDvvJrmlrDmtarml6Xnur8gLyDnmb7luqYgUEIgLyDnlLPkuIfooYzkuJogLyDkuJzmlrnotKLlr4zotKLmiqUgLyDkuqTmmJPmiYDliJfooajvvInjgIIK5Lul5LiK5Z+65LqO5YWs5byA5pWw5o2u55qE6YeP5YyW56CU56m277yM5LuF5L6b5Y+C6ICD77yM5LiN5p6E5oiQ5oqV6LWE5bu66K6u44CC5biC5Zy65pyJ6aOO6Zmp77yM5oqV6LWE6ZyA6LCo5oWO77yb6L+H5b6A6KGo546w5LiN6aKE56S65pyq5p2l5pS255uK44CCPC9mb290ZXI+CjwvZGl2PjwvYm9keT48L2h0bWw+JycnCgogICAgZHN0ID0gb3MucGF0aC5qb2luKE9VVCwgJ3JlcG9ydC5odG1sJykKICAgIHdpdGggb3Blbihkc3QsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZnA6CiAgICAgICAgZnAud3JpdGUoaHRtbCkKICAgIHByaW50KGYnUkVQT1JUX09LIHtkc3R9IHtsZW4oaHRtbCl9IGJ5dGVzJykKICAgIHdpbl9wYXRoID0gb3MuZW52aXJvbi5nZXQoJ1dGX0xPTkdURVJNX1dJTl9PVVQnLCAnJykKICAgIGlmIHdpbl9wYXRoOgogICAgICAgIG9zLm1ha2VkaXJzKHdpbl9wYXRoLCBleGlzdF9vaz1UcnVlKQogICAgICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4od2luX3BhdGgsICd3Zl9tb25pdG9yX2xvbmd0ZXJtX3JlcG9ydC5odG1sJyksICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZnA6CiAgICAgICAgICAgIGZwLndyaXRlKGh0bWwpCiAgICAgICAgcHJpbnQoJ1dJTl9DT1BZX09LJywgd2luX3BhdGgpCgoKaWYgX19uYW1lX18gPT0gJ19fbWFpbl9fJzoKICAgIG1haW4oKQo=
+"""生成 Walk-Forward 三参数「更长期滚动样本外监控」专题报告（账簿晨报主题，纯内联 SVG）。
+
+运行：python3 make_wf_monitor_longterm_report.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from src.config import RESULTS_DIR
+from make_trend_report import REPORT_CSS
+from make_wf_monitor_report import svg_line, svg_bars, table
+
+OUT = os.path.join(RESULTS_DIR, 'wf_monitor_longterm')
+RED, PINE, OCHRE, GREY, BLUE = '#B53227', '#1F6B52', '#8A641C', '#9A927E', '#2c5cc5'
+YEARS = list(range(2013, 2027))
+REGIMES = [('R13_15', '2013–15'), ('R16_19', '2016–19'),
+           ('R20_23', '2020–23'), ('R24_26', '2024–26')]
+
+
+def pct(x, d=2, sign=False):
+    if x is None or not np.isfinite(x):
+        return '—'
+    return f'{x*100:+.{d}f}%' if sign else f'{x*100:.{d}f}%'
+
+
+def num(x, d=2, sign=False):
+    if x is None or not np.isfinite(x):
+        return '—'
+    return f'{x:+.{d}f}' if sign else f'{x:.{d}f}'
+
+
+def cls(x):
+    if x is None or not np.isfinite(x) or abs(x) < 1e-9:
+        return ''
+    return 'pos' if x > 0 else 'neg'
+
+
+def esc(s):
+    return str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def row_of(rows, key):
+    return next((r for r in rows if r['key'] == key), None)
+
+
+def win_str(r, field, base_key):
+    """基线自身相对基线的滚动胜率无意义，显示为基线标记。"""
+    if r['key'] == base_key and 'vs_base' in field:
+        return '—（基线）'
+    return pct(r.get(field), 1)
+
+
+def main():
+    S = json.load(open(os.path.join(OUT, 'summary.json'), encoding='utf-8'))
+    M, G = S['strategies']['main'], S['strategies']['growth']
+    MR, GR = M['configs'], G['configs']
+    mb, gb = M['baseline_key'], G['baseline_key']
+    m0, g0 = row_of(MR, mb), row_of(GR, gb)
+    m_nav = pd.read_csv(os.path.join(OUT, 'main_nav.csv'), index_col=0)
+    g_nav = pd.read_csv(os.path.join(OUT, 'growth_nav.csv'), index_col=0)
+    m_roll = pd.read_csv(os.path.join(OUT, 'main_rolling3y.csv'), index_col=0)
+    g_roll = pd.read_csv(os.path.join(OUT, 'growth_rolling3y.csv'), index_col=0)
+
+    # 主策略窗口扫描
+    win_rows = sorted([r for r in MR if r['tag'] == 'scan_window'], key=lambda r: r['window'])
+    win_table = table(
+        ['回看窗口(期)', '约合年数', '全样本年化', '夏普', '有效ICIR段年化', '1年胜率(vs基线)',
+         '3年胜率(vs基线)', '5年胜率(vs等权)', '年度超额胜率', 'NW t'],
+        [{'回看窗口(期)': (f'<b>W{r["window"]}</b>' if r['key'] == mb else f'W{r["window"]}'),
+          '约合年数': f'{r["window"]/25.2:.1f}',
+          '全样本年化': pct(r['annual_return']), '夏普': num(r['sharpe']),
+          '有效ICIR段年化': pct(r.get('ICIR_15_26_ann')),
+          '1年胜率(vs基线)': win_str(r, 'r1y_win_vs_base', mb),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          '年度超额胜率': pct(r.get('year_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in win_rows])
+
+    # 上限与收缩（单维扫描）
+    cap_rows = sorted([r for r in MR if r['tag'] == 'scan_cap'], key=lambda r: r['max_weight'])
+    shr_rows = sorted([r for r in MR if r['tag'] == 'scan_shrink'], key=lambda r: r['shrink'])
+    cap_table = table(
+        ['单因子上限', '全样本年化', '夏普', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', '年度超额胜率', 'NW t'],
+        [{'单因子上限': (f'<b>{r["max_weight"]:.3f}</b>' if r['key'] == mb else f'{r["max_weight"]:.3f}'),
+          '全样本年化': pct(r['annual_return']), '夏普': num(r['sharpe']),
+          '有效ICIR段': pct(r.get('ICIR_15_26_ann')),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', gb if r['strategy'] == 'growth' else mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          '年度超额胜率': pct(r.get('year_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in cap_rows])
+    shr_table = table(
+        ['收缩系数 λ', '全样本年化', '夏普', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', '年度超额胜率', 'NW t'],
+        [{'收缩系数 λ': (f'<b>{r["shrink"]:.2f}</b>' if r['key'] == mb else f'{r["shrink"]:.2f}'),
+          '全样本年化': pct(r['annual_return']), '夏普': num(r['sharpe']),
+          '有效ICIR段': pct(r.get('ICIR_15_26_ann')),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', gb if r['strategy'] == 'growth' else mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          '年度超额胜率': pct(r.get('year_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in shr_rows])
+
+    # 联合网格稳健区：按 3 年胜率与全样本年化的双条件筛选
+    joint = [r for r in MR if r['tag'] == 'joint']
+    joint_top = sorted(joint, key=lambda r: -(r.get('r3y_win_vs_base') or 0))[:8]
+    joint_table = table(
+        ['参数组合', '窗口', '上限', '收缩', '全样本年化', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', 'NW t'],
+        [{'参数组合': (f'<b>{esc(r["key"])}</b>' if r['key'] == mb else esc(r['key'])),
+          '窗口': r['window'], '上限': f'{r["max_weight"]:.2f}', '收缩': f'{r["shrink"]:.2f}',
+          '全样本年化': pct(r['annual_return']), '有效ICIR段': pct(r.get('ICIR_15_26_ann')),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', gb if r['strategy'] == 'growth' else mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in joint_top])
+
+    # 制度块与前后半样本一致性
+    regime_svg = svg_bars(
+        [lbl for _, lbl in REGIMES],
+        [('主策略基线', RED, [m0.get(f'{k}_ex', np.nan) for k, _ in REGIMES]),
+         ('成长基线', PINE, [g0.get(f'{k}_ex', np.nan) for k, _ in REGIMES])],
+        width=680, height=260)
+    consistency_table = table(
+        ['分段', '主策略年化', '主策略超额(vs等权)', '主策略夏普', '成长年化', '成长超额(vs等权)', '成长夏普'],
+        [{'分段': name, '主策略年化': pct(m0.get(f'{k}_ann')),
+          '主策略超额(vs等权)': f'<span class="{cls(m0.get(f"{k}_ex"))}">{pct(m0.get(f"{k}_ex"), 2, True)}</span>',
+          '主策略夏普': num(m0.get(f'{k}_sharpe')),
+          '成长年化': pct(g0.get(f'{k}_ann')),
+          '成长超额(vs等权)': f'<span class="{cls(g0.get(f"{k}_ex"))}">{pct(g0.get(f"{k}_ex"), 2, True)}</span>',
+          '成长夏普': num(g0.get(f'{k}_sharpe'))}
+         for k, name in REGIMES + [('H1_13_19', '前半 2013–19'),
+                                   ('H2_20_26', '后半 2020–26'),
+                                   ('ICIR_15_26', '有效 ICIR 段 2015–26')]])
+
+    # 14 年度超额条形图（主策略基线）
+    year_svg = svg_bars([str(y)[2:] for y in YEARS],
+                        [('主策略年度超额', RED, [m0.get(f'EX{y}', np.nan) for y in YEARS])],
+                        width=1120, height=250)
+
+    # 3 年滚动曲线
+    nav_dates = list(m_roll.index)
+    roll_series = [
+        ('主基线 W36/C0.25/S0', RED, m_roll[mb].to_numpy(dtype=float), None),
+        ('长窗口 W96/C0.25/S0', OCHRE, m_roll['W96_C0.250_S0.00'].to_numpy(dtype=float), None),
+        ('超长窗口 W144/C0.25/S0', BLUE, m_roll['W144_C0.250_S0.00'].to_numpy(dtype=float), '6,3'),
+        ('强收缩 S0.50', PINE, m_roll['W36_C0.250_S0.50'].to_numpy(dtype=float), '3,3'),
+    ]
+    roll_series = [(a, b, c, d) for a, b, c, d in roll_series if np.isfinite(c).any()]
+    roll_svg = svg_line(nav_dates, roll_series, width=1120, height=290, pct_y=True)
+
+    nav_series = [
+        ('主策略基线', RED, m_nav[mb].to_numpy(dtype=float), None),
+        ('等权基准', GREY, m_nav['bench'].to_numpy(dtype=float), None),
+        ('在线自适应选参', PINE, m_nav['adaptive'].to_numpy(dtype=float), '5,3'),
+    ]
+    nav_svg = svg_line(list(m_nav.index), nav_series, width=1120, height=280, pct_y=False)
+
+    # 成长策略参数扫描摘要
+    g_win = sorted([r for r in GR if r['tag'] == 'scan_window'], key=lambda r: r['window'])
+    g_summary = table(
+        ['成长回看窗口', '全样本年化', '夏普', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', 'NW t'],
+        [{'成长回看窗口': (f'<b>W{r["window"]}</b>' if r['key'] == gb else f'W{r["window"]}'),
+          '全样本年化': pct(r['annual_return']), '夏普': num(r['sharpe']),
+          '有效ICIR段': pct(r.get('ICIR_15_26_ann')),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', gb if r['strategy'] == 'growth' else mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in g_win])
+    g_top = sorted(GR, key=lambda r: -(r['annual_return'] or -9))[:6]
+    g_cap_shr = table(
+        ['参数组合', '上限', '收缩', '全样本年化', '有效ICIR段', '3年胜率(vs基线)', '5年胜率(vs等权)', 'NW t'],
+        [{'参数组合': (f'<b>{esc(r["key"])}</b>' if r['key'] == gb else esc(r['key'])),
+          '上限': f'{r["max_weight"]:.2f}', '收缩': f'{r["shrink"]:.2f}',
+          '全样本年化': pct(r['annual_return']), '有效ICIR段': pct(r.get('ICIR_15_26_ann')),
+          '3年胜率(vs基线)': win_str(r, 'r3y_win_vs_base', gb if r['strategy'] == 'growth' else mb),
+          '5年胜率(vs等权)': pct(r.get('r5y_win_vs_bench'), 1),
+          'NW t': f'<span class="{cls(r.get("t_nw10"))}">{num(r.get("t_nw10"), 2, True)}</span>'}
+         for r in g_top])
+
+    ma, ga = M['adaptive'], G['adaptive']
+    adapt_table = table(
+        ['策略', '自适应选参年化', '夏普', '相对基线 NW t', '结论'],
+        [{'策略': '主策略', '自适应选参年化': pct(ma['annual_return']),
+          '夏普': num(ma['sharpe']),
+          '相对基线 NW t': f'<span class="{cls(ma["t_nw10_vs_base"])}">{num(ma["t_nw10_vs_base"], 2, True)}</span>',
+          '结论': '显著劣于固定基线' if ma['t_nw10_vs_base'] < -1.96 else '无显著增益'},
+         {'策略': '成长策略', '自适应选参年化': pct(ga['annual_return']),
+          '夏普': num(ga['sharpe']),
+          '相对基线 NW t': f'<span class="{cls(ga["t_nw10_vs_base"])}">{num(ga["t_nw10_vs_base"], 2, True)}</span>',
+          '结论': '显著劣于固定基线' if ga['t_nw10_vs_base'] < -1.96 else '无显著增益'}])
+
+    best_main = max(MR, key=lambda r: r['annual_return'])
+    best_3y = max([r for r in MR if r.get('r3y_win_vs_base', -1) < 0.999],
+                  key=lambda r: (r.get('r3y_win_vs_base') or -1, r['annual_return']))
+
+    html = f'''<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walk-Forward 三参数 · 更长期滚动样本外监控</title>
+{REPORT_CSS}
+<style>
+.topbar{{position:sticky;top:0;z-index:40;background:rgba(243,239,227,.96);backdrop-filter:blur(6px);
+border-bottom:1px solid var(--rule);padding:8px var(--gutter);font-size:12px}}
+.topbar .nav{{max-width:1180px;margin:0 auto;display:flex;gap:14px;align-items:center;overflow-x:auto;white-space:nowrap}}
+.topbar a{{text-decoration:none;color:var(--ink-2);padding:3px 0;border-bottom:1px solid transparent}}
+.topbar a:hover{{color:var(--vermilion);border-bottom-color:var(--vermilion)}}
+.topbar .brand{{font-family:var(--serif);font-weight:700;color:var(--ink);letter-spacing:.08em;margin-right:8px}}
+.chartbox{{background:var(--paper-2);border:1px solid var(--rule-soft);padding:8px;margin:12px 0;overflow-x:auto}}
+footer{{border-top:1.5px solid var(--ink);font-size:11.5px;color:var(--ink-3);padding-top:12px;margin-top:22px;line-height:1.8}}
+@media(max-width:620px){{.kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+</style></head><body>
+<div class="topbar"><div class="nav">
+<span class="brand">量衡 QUANT LEDGER</span>
+<a href="../index.html">预测总览</a>
+<a href="../results/wf_monitor/report.html">原 WF 监控</a>
+<a href="#s1">口径</a><a href="#s2">窗口</a><a href="#s3">上限与收缩</a>
+<a href="#s4">制度块</a><a href="#s5">成长对照</a><a href="#s6">调参检验</a>
+</div></div>
+<div class="wrap">
+<header>
+<div class="hd-kicker">量衡 QUANT LEDGER · 参数稳定性专题</div>
+<h1>Walk-Forward 三参数 · 更长期滚动样本外监控</h1>
+<div class="meta">数据区间 {S['data_range'][0]} ~ {S['data_range'][1]}（{S['n_rebal']} 个调仓日） ·
+评估起点 {S['eval_start']}（14 个年度 / 4 个制度块） · 有效 ICIR 段 {S['effective_icir_start']} 起 ·
+滚动窗口 1 / 3 / 5 年 · 数据源：本地 DuckDB（AKShare 免费源）</div>
+</header>
+
+<div class="tldr">
+<h2>核心结论</h2>
+<p>把评估从 2016 前移到 2013、把回看窗口扩到 144 期（约 12 年）、并把滚动胜率拉长到 3 年与 5 年后，
+现行主策略 <b>{mb}</b>（全样本 {pct(m0['annual_return'])}，夏普 {num(m0['sharpe'])}，
+3 年/5 年滚动跑赢等权 {pct(m0.get('r3y_win_vs_bench'),1)} / {pct(m0.get('r5y_win_vs_bench'),1)}）
+仍是最优的稳健选择之一。<b>三个新发现</b>：① 回看窗口拉长到 60 期以上出现统计显著的收益衰减
+（W96/W120/W144 相对基线 NW t={num(row_of(MR,'W96_C0.250_S0.00').get('t_nw10'),2,True)} ~
+{num(row_of(MR,'W144_C0.250_S0.00').get('t_nw10'),2,True)}），长记忆不适合本策略；
+② 主策略收益集中在前半段（2013–19 {pct(m0.get('H1_13_19_ann'))} vs 2020–26 {pct(m0.get('H2_20_26_ann'))}），
+R20–23 制度块超额 {pct(m0.get('R20_23_ex'),2,True)}；
+③ 成长策略在 C15% 下加入轻度收缩 S0.20 可升至 {pct(row_of(GR,'W36_C0.150_S0.20')['annual_return'])}
+（NW t={num(row_of(GR,'W36_C0.150_S0.20').get('t_nw10'),2,True)}，不显著），列为观察项。
+<b>结论：不调参，维持现行 W36 / C0.25 / S0（成长 W36 / C0.15 / S0）。</b></p>
+<div class="kpis">
+<div class="kpi"><div class="v">{pct(m0['annual_return'])}</div><div class="l">主策略基线全样本年化（2013–26）</div></div>
+<div class="kpi"><div class="v">{pct(m0.get('ICIR_15_26_ann'))}</div><div class="l">有效 ICIR 段年化（2015–26）</div></div>
+<div class="kpi"><div class="v">{pct(m0.get('r3y_win_vs_bench'),1)}</div><div class="l">3 年滚动超额胜率（vs 等权）</div></div>
+<div class="kpi"><div class="v">{num(ma['t_nw10_vs_base'],2,True)}</div><div class="l">在线自适应选参 NW t（vs 基线）</div></div>
+</div>
+</div>
+
+<section id="s1"><h2 class="sec">01 · 口径与长期扩展</h2>
+<p>本专题相对既有 <a href="../results/wf_monitor/report.html">2016–2026 监控</a> 做了五项扩展，
+回测口径完全不变（T+1 开盘、10 日持有、双边成本、PIT 财务质量硬过滤、急跌熔断择时；成长策略 Top5 + MA20 择时）：</p>
+<table><thead><tr><th>维度</th><th>原监控</th><th>本次长期监控</th></tr></thead><tbody>
+<tr><td>评估起点</td><td>2016-01-01（11 年度）</td><td>2013-01-01（14 年度 / 340 调仓日）</td></tr>
+<tr><td>回看窗口</td><td>12–72 期（约 0.5–6 年）</td><td>12–144 期（约 0.5–12 年），新增 96 / 120 / 144</td></tr>
+<tr><td>滚动评估窗口</td><td>242 日（1 年）</td><td>242 / 726 / 1210 日（1 / 3 / 5 年）+ 滚动夏普</td></tr>
+<tr><td>制度分块</td><td>2 年一块（5 块）</td><td>3–4 年一块（4 块）+ 前后半样本 + 有效 ICIR 段</td></tr>
+<tr><td>在线调参检验</td><td>2018 起</td><td>2016 起（每年初用过去 3 年已实现净值选参）</td></tr>
+</tbody></table>
+<div class="warnbox"><b>预热期说明</b>：权重函数要求已到期 IC 不少于 {S['warmup_periods']} 期，
+2013 年起前约 2 年为等权预热；超长窗口（96 / 120 / 144 期）在 2015 年前同样处于渐进扩窗阶段。
+因此判断「有效 ICIR 段」应以 2015-01-01 之后的 {pct(m0.get('ICIR_15_26_ann'))} 为准，避免把预热期误读为策略表现。</div>
+</section>
+
+<section id="s2"><h2 class="sec">02 · 回看窗口：12 → 144 期</h2>
+<p>回看窗口决定 ICIR 估计的「记忆长度」。窗口过短易追噪声，过长则对风格切换反应迟钝。
+从 12 期一路拉到 144 期，现行 36 期（{pct(m0['annual_return'])}）处于全样本年化与有效 ICIR 段
+（{pct(m0.get('ICIR_15_26_ann'))}）的稳健高位；窗口拉长到 60 期以上则出现统计显著的收益衰减，
+W96 / W120 / W144 全样本年化仅 {pct(row_of(MR,'W96_C0.250_S0.00')['annual_return'])} /
+{pct(row_of(MR,'W120_C0.250_S0.00')['annual_return'])} /
+{pct(row_of(MR,'W144_C0.250_S0.00')['annual_return'])}，
+相对基线 NW t 分别为 {num(row_of(MR,'W96_C0.250_S0.00')['t_nw10'],2,True)} /
+{num(row_of(MR,'W120_C0.250_S0.00')['t_nw10'],2,True)} /
+{num(row_of(MR,'W144_C0.250_S0.00')['t_nw10'],2,True)}。
+长期口径下「记忆过长」比「记忆过短」更伤收益。</p>
+{win_table}
+<h3>3 年滚动年化收益（每 20 交易日采样）</h3>
+<div class="chartbox">{roll_svg}</div>
+<p class="small">图中 3 年滚动窗口过滤了短期风格扰动；超长窗口（W96 / W144）曲线长期位于基线下方，印证长记忆参数的持续拖累。</p>
+</section>
+
+<section id="s3"><h2 class="sec">03 · 单因子上限与权重收缩</h2>
+<h3>单因子上限（window=36, shrink=0）</h3>
+{cap_table}
+<h3>权重收缩系数 λ（window=36, max_weight=0.25）</h3>
+{shr_table}
+<p>单因子上限放宽到 0.50 / 1.00 时全样本年化 {pct(best_main['annual_return'])}（
+<code>{esc(best_main['key'])}</code>，相对基线 NW t={num(best_main.get('t_nw10'),2,True)}，不显著），
+但 C0.15 及以下明显落后（t={num(row_of(MR,'W36_C0.150_S0.00').get('t_nw10'),2,True)}）；
+现行 C0.25 仍处平台区。收缩系数 λ 一旦大于 0，全样本年化一律降至
+{pct(min(r['annual_return'] for r in shr_rows))}–{pct(max(r['annual_return'] for r in shr_rows))}
+（NW t={num(max(r['t_nw10'] for r in shr_rows),2,True)} ~ {num(min(r['t_nw10'] for r in shr_rows),2,True)}），
+说明向等权回退会稀释 ICIR 的有效信息，主策略维持 S0。</p>
+<h3>三维联合网格：3 年滚动胜率最高 8 组</h3>
+{joint_table}
+<p class="small">联合网格覆盖 window∈{{36,60,96,120}} × cap∈{{0.15,0.25,0.50}} × shrink∈{{0,0.25,0.50}}，
+共 {len(joint)} 组；按 3 年滚动相对基线胜率排序。最高胜率组合 {esc(best_3y['key'])} 的 NW t 仍为
+{num(best_3y.get('t_nw10'),2,True)}，不构成统计显著的调参依据。</p>
+</section>
+
+<section id="s4"><h2 class="sec">04 · 长制度块与前后半样本一致性</h2>
+<p>把 14 年切成 4 个 3–4 年制度块，并做 2013–19 / 2020–26 前后半样本对照，
+检验基线收益是否只来自某一段行情。</p>
+<div class="chartbox">{regime_svg}</div>
+{consistency_table}
+<p>主策略基线呈现明显的前后段衰减：前半 2013–19 年化 {pct(m0.get('H1_13_19_ann'))}
+（超额 {pct(m0.get('H1_13_19_ex'),2,True)}），后半 2020–26 降至 {pct(m0.get('H2_20_26_ann'))}
+（超额 {pct(m0.get('H2_20_26_ex'),2,True)}），其中 R20–23 是唯一跑输等权的制度块
+（{pct(m0.get('R20_23_ex'),2,True)}）；R24–26 回升至 {pct(m0.get('R24_26_ex'),2,True)}。
+成长策略则更均衡，后半 2020–26 年化 {pct(g0.get('H2_20_26_ann'))} 仍高于前半 {pct(g0.get('H1_13_19_ann'))}。</p>
+<h3>主策略基线 14 个年度超额（相对等权基准，百分点）</h3>
+<div class="chartbox">{year_svg}</div>
+<p class="small">年度超额胜率 {pct(m0.get('year_win_vs_bench'),1)}（{sum(1 for y in YEARS if (m0.get(f'EX{y}') or -9)>0)}/{len(YEARS)} 年），
+年度超额中位数 {pct(m0.get('year_ex_median'),2,True)}。</p>
+</section>
+
+<section id="s5"><h2 class="sec">05 · 成长策略同口径对照</h2>
+<p>成长策略现行基线 <b>{gb}</b>（全样本 {pct(g0['annual_return'])}，夏普 {num(g0['sharpe'])}），
+同样在更长窗口与更长期制度块下检验。</p>
+{g_summary}
+<h3>全样本年化最高 6 组</h3>
+{g_cap_shr}
+<p class="small">成长池内长窗口（W96–144）同样没有稳定优势，但轻度收缩值得记录：
+在 C0.15 下取 S0.20 的全样本年化 {pct(row_of(GR,'W36_C0.150_S0.20')['annual_return'])}
+（有效 ICIR 段 {pct(row_of(GR,'W36_C0.150_S0.20').get('ICIR_15_26_ann'))}，
+3 年滚动相对基线胜率 {pct(row_of(GR,'W36_C0.150_S0.20').get('r3y_win_vs_base'),1)}），
+较现行基线高 {pct(row_of(GR,'W36_C0.150_S0.20')['annual_return'] - g0['annual_return'],2,True)}，
+但 NW t={num(row_of(GR,'W36_C0.150_S0.20')['t_nw10'],2,True)} 未达统计显著，
+因此仅作低换手观察变体，成长策略默认仍维持 {gb}。</p>
+</section>
+
+<section id="s6"><h2 class="sec">06 · 在线自适应选参：更长周期仍无增益</h2>
+<p>每年初仅用过去 3 年已实现日收益挑选夏普最高的参数组，下一年持有（无前视）。
+把检验起点从 2018 前移到 2016 后，两套策略的自适应净值都大幅落后固定基线。</p>
+{adapt_table}
+<div class="chartbox">{nav_svg}</div>
+<p class="small">净值曲线显示：参数「择优」在样本内追高、在制度切换时反复错配，
+长期滚动监控下仍应坚持固定且经过样本外验证的参数。</p>
+</section>
+
+<section id="s7"><h2 class="sec">07 · 风险提示与复现</h2>
+<div class="warn"><ul>
+<li><b>样本长度上限</b>：本地行情自 2012-01-04 起，14 年只覆盖约两轮完整牛熊；144 期回看窗口的有效 ICIR 历史不足，早期结果受渐进扩窗影响。</li>
+<li><b>预热与多重检验</b>：前 24 期为等权预热；本专题比较 {len(MR)}（主）+ {len(GR)}（成长）组参数，存在多重比较偏差，任何单一 |t| &lt; 2 的优劣都不应解读为稳定 alpha。</li>
+<li><b>数据口径</b>：免费公开源无完整历史 ST 状态（以当前名称近似），行业映射 2013–2018 覆盖偏低；净值含 T+1 开盘成交与双边成本假设，未计冲击成本。</li>
+<li><b>结论边界</b>：长期监控支持「维持现行参数、不做在线调参」，不保证未来制度下 W36/C0.25/S0 仍最优。</li>
+</ul></div>
+<p class="small">复现：<code>run_wf_monitor_longterm.py</code> → <code>make_wf_monitor_longterm_report.py</code>；
+核心数据 <code>results/wf_monitor_longterm/summary.json</code>、<code>main_configs.csv</code>、<code>growth_configs.csv</code>、
+<code>main_rolling_diag.csv</code>、<code>growth_rolling_diag.csv</code>。</p>
+</section>
+
+<footer>数据来源：本地 DuckDB（AKShare 免费源：新浪日线 / 百度 PB / 申万行业 / 东方财富财报 / 交易所列表）。
+以上基于公开数据的量化研究，仅供参考，不构成投资建议。市场有风险，投资需谨慎；过往表现不预示未来收益。</footer>
+</div></body></html>'''
+
+    dst = os.path.join(OUT, 'report.html')
+    with open(dst, 'w', encoding='utf-8') as fp:
+        fp.write(html)
+    print(f'REPORT_OK {dst} {len(html)} bytes')
+    win_path = os.environ.get('WF_LONGTERM_WIN_OUT', '')
+    if win_path:
+        os.makedirs(win_path, exist_ok=True)
+        with open(os.path.join(win_path, 'wf_monitor_longterm_report.html'), 'w', encoding='utf-8') as fp:
+            fp.write(html)
+        print('WIN_COPY_OK', win_path)
+
+
+if __name__ == '__main__':
+    main()
