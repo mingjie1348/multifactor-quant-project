@@ -53,7 +53,7 @@ tr.hl{background:#fff6f4;font-weight:600}
 <div class="kpi"><div class="v">-3.81%</div><div class="l">成长策略财务过滤全样本主效应</div></div>
 <div class="kpi"><div class="v">+0.104</div><div class="l">成长策略择时全样本夏普效应</div></div>
 </div>
-<p class="small">显著性提示：主策略现行全开相对关闭任一单项，配对日收益差 Newey-West(10) t 值均在 ±0.5 内（统计不显著），应主要依据样本外与回撤而非微弱年化差做决策；成长策略关闭财务过滤的 t = -2.22（显著）。</p>
+<p class="small">显著性提示（Newey-West lag=10）：主策略 7 项主效应/交互的 t 值全部 |t| &lt; 1.5（最强为 F×B -0.85%，t = -1.47），应主要依据样本外与回撤而非微弱年化差做决策；成长策略仅财务过滤主效应在 5% 水平显著（-3.81%，t = -2.16），交互项 F×B（t = -1.38）与样本外 F×T（t = +1.43）均不显著。</p>
 </div>
 
 <section>
@@ -105,10 +105,28 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </section>
 
 <section>
-<h2 class="sec">四、交互机制解读</h2>
+<h2 class="sec">四、主效应与交互效应的显著性（Newey-West）</h2>
+<p>将 8 个组合的日收益线性组合为各效应对比序列（主效应=另两因素全平均；二阶交互=某因素边际效应在另一因素两水平之差；三阶交互=F×T 对比在 B=1 与 B=0 下之差），对日均值差做 Newey-West(lag=10) t 检验以处理 10 日持有重叠；年化差 = 日均差 × 242。* 表示 |t|≥1.64（10% 边缘），** 表示 |t|≥1.96（5% 显著）。</p>
+<h3>主策略（全A Top10 · crash 择时）</h3>
+<table>
+<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<tr><td>F 财务过滤</td><td class='pos'>+0.00pp</td><td>+0.00</td><td class='neg'>-0.22pp</td><td>-0.21</td><td class='pos'>+0.91pp</td><td>+0.69</td></tr><tr><td>T 择时</td><td class='pos'>+0.46pp</td><td>+0.43</td><td class='pos'>+0.62pp</td><td>+0.51</td><td class='neg'>-0.19pp</td><td>-0.09</td></tr><tr><td>B 板块中位数</td><td class='pos'>+0.36pp</td><td>+0.47</td><td class='pos'>+0.32pp</td><td>+0.33</td><td class='pos'>+0.52pp</td><td>+1.31</td></tr><tr><td>F×T</td><td class='pos'>+0.15pp</td><td>+1.00</td><td class='pos'>+0.01pp</td><td>+0.16</td><td class='pos'>+0.69pp</td><td>+1.07</td></tr><tr><td>F×B</td><td class='neg'>-0.74pp</td><td>-1.47</td><td class='neg'>-0.86pp</td><td>-1.38</td><td class='neg'>-0.28pp</td><td>-0.79</td></tr><tr><td>T×B</td><td class='pos'>+0.02pp</td><td>+0.07</td><td class='pos'>+0.02pp</td><td>+0.07</td><td class='pos'>+0.00pp</td><td>+0.00</td></tr><tr><td>F×T×B</td><td class='pos'>+0.05pp</td><td>+0.86</td><td class='pos'>+0.06pp</td><td>+0.86</td><td class='neg'>-0.00pp</td><td>-0.00</td></tr>
+</table>
+<h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<table>
+<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+<tr><td>F 财务过滤</td><td class='neg'>-3.30pp</td><td>-2.16**</td><td class='neg'>-2.96pp</td><td>-1.67*</td><td class='neg'>-4.67pp</td><td>-1.69*</td></tr><tr><td>T 择时</td><td class='neg'>-2.35pp</td><td>-0.67</td><td class='neg'>-3.77pp</td><td>-0.95</td><td class='pos'>+3.40pp</td><td>+0.44</td></tr><tr><td>B 板块中位数</td><td class='neg'>-0.55pp</td><td>-0.99</td><td class='neg'>-0.51pp</td><td>-0.80</td><td class='neg'>-0.71pp</td><td>-0.66</td></tr><tr><td>F×T</td><td class='pos'>+0.38pp</td><td>+0.44</td><td class='neg'>-0.36pp</td><td>-0.39</td><td class='pos'>+3.39pp</td><td>+1.43</td></tr><tr><td>F×B</td><td class='neg'>-0.83pp</td><td>-1.38</td><td class='neg'>-0.11pp</td><td>-0.45</td><td class='neg'>-3.77pp</td><td>-1.32</td></tr><tr><td>T×B</td><td class='pos'>+0.06pp</td><td>+0.14</td><td class='pos'>+0.29pp</td><td>+0.63</td><td class='neg'>-0.90pp</td><td>-1.11</td></tr><tr><td>F×T×B</td><td class='pos'>+0.25pp</td><td>+0.56</td><td class='neg'>-0.14pp</td><td>-0.38</td><td class='pos'>+1.80pp</td><td>+1.11</td></tr>
+</table>
+<p class="small">统计判读：<b>没有任一二阶交互在 5% 水平显著</b>。主策略 F×B 是点估计最大的交互（-0.85%，t = -1.47，仅接近 10% 边缘）；成长策略财务过滤主效应显著为负（t = -2.16），其 F×B 交互（t = -1.38）与样本外 F×T（t = +1.43）均不显著。三阶交互在两套策略中都很小（t = +0.86 / +0.56）。</p>
+</section>
+
+<section>
+<h2 class="sec">五、交互机制解读</h2>
 <h3>1. 主策略：财务过滤与板块中位数互相抵消，但与择时样本外互补</h3>
 <ul>
-<li><b>F×B 是最大交互（全样本 -0.85%，夏普 -0.037）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="pos">+0.41%</span>；在 B=1（同板块中位数）下反转为 <span class="neg">-0.44%</span>。原因是同板块中位数会放行创业板/中小板中波动相对本板块偏低、但绝对波动仍高的弹性标的，而 PIT 财务过滤恰好剔除其中亏损/低 ROE 的部分，两者作用于同一批股票，叠加后选股池显著改变、收益互相抵消。</li>
+<li><b>F×B 是点估计最大的交互（全样本 -0.85%，夏普 -0.037，NW t = -1.47，未达 5% 显著）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="pos">+0.41%</span>；在 B=1（同板块中位数）下反转为 <span class="neg">-0.44%</span>。机制上，同板块中位数把创业板占比从 6.2% 抬到 6.9%、中小板从 18.6% 抬到 19.1%，而 PIT 财务过滤更常剔除这些板块中亏损/低 ROE 的标的；但候选池规模几乎不变（平均每期 9.51 vs 9.54 只），说明交互来自入选边界个股的替换而非池子缩小，证据强度有限。</li>
 <li><b>样本外结论反转</b>：样本外财务过滤主效应 <span class="pos">+1.11%</span>，且与择时呈正向互补（F×T = <span class="pos">+0.80%</span>）——择时先过滤急跌踩踏段，财务过滤再提升剩余持仓的质量防御，故 F1T1B1 取得样本外最高年化 16.90%、最高夏普 0.98 与最低回撤 -13.81%。这解释了 V3.2「样本内小幅让渡、样本外质量防御改善」的现象。</li>
 <li><b>择时与板块中位数主效应为正</b>：择时全样本 +0.64%（主要贡献尾部回撤收敛，最大回撤从 -32.73% 改善到 -28.27%），同板块中位数 +0.39%（样本外 +0.61%）；两者交互极弱（T×B = +0.04%），可视为独立叠加。</li>
 </ul>
@@ -128,7 +146,7 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </section>
 
 <section>
-<h2 class="sec">五、结论与配置建议</h2>
+<h2 class="sec">六、结论与配置建议</h2>
 <div class="warn">
 <ul>
 <li><b>主策略保留 V3.2（F1T1B1）</b>：三项全开在样本外年化、夏普与回撤三项均最优，且财务过滤样本外主效应 +1.11pp、与择时互补；但须接受样本内让渡与「单因素边际不显著」的事实，避免把微弱收益差归因于单一规则。</li>

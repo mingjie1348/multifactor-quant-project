@@ -76,6 +76,38 @@ def nw_tstat(a: pd.Series, b: pd.Series, lag: int = 10) -> tuple[float, float]:
     return mu, mu / se
 
 
+def effect_contrasts(rets: dict) -> dict:
+    """由 8 个组合的日收益构造主效应/交互效应对比序列（与 compute_effects 口径一致）。"""
+    R = lambda f, t, b: rets[f'F{f}T{t}B{b}']
+    out = {}
+    out['主效应 F 财务过滤'] = sum((R(1, t, b) - R(0, t, b)) for t in (0, 1) for b in (0, 1)) / 4
+    out['主效应 T 择时'] = sum((R(f, 1, b) - R(f, 0, b)) for f in (0, 1) for b in (0, 1)) / 4
+    out['主效应 B 板块中位数'] = sum((R(f, t, 1) - R(f, t, 0)) for f in (0, 1) for t in (0, 1)) / 4
+    out['二阶交互 F×T'] = sum((R(1, 1, b) - R(0, 1, b)) - (R(1, 0, b) - R(0, 0, b)) for b in (0, 1)) / 2
+    out['二阶交互 F×B'] = sum((R(1, t, 1) - R(0, t, 1)) - (R(1, t, 0) - R(0, t, 0)) for t in (0, 1)) / 2
+    out['二阶交互 T×B'] = sum((R(f, 1, 1) - R(f, 0, 1)) - (R(f, 1, 0) - R(f, 0, 0)) for f in (0, 1)) / 2
+    ft_b1 = R(1, 1, 1) - R(0, 1, 1) - R(1, 0, 1) + R(0, 0, 1)
+    ft_b0 = R(1, 1, 0) - R(0, 1, 0) - R(1, 0, 0) + R(0, 0, 0)
+    out['三阶交互 F×T×B'] = ft_b1 - ft_b0
+    return out
+
+
+def interaction_tests(rets: dict, hold: int = 10) -> list[dict]:
+    """对每个效应对比序列做 Newey-West(lag=hold) 均值检验（全样本 / 样本内 / 样本外）。"""
+    contrasts = effect_contrasts(rets)
+    zero = pd.Series(0.0, index=next(iter(rets.values())).index)
+    split = pd.Timestamp(OOS_START)
+    rows = []
+    for period, mask in [('全样本', zero.index == zero.index),
+                         ('样本内', zero.index < split),
+                         ('样本外', zero.index >= split)]:
+        for name, c in contrasts.items():
+            sub = c[mask]
+            mu, t = nw_tstat(sub, zero[mask], lag=hold)
+            rows.append({'period': period, 'effect': name, 'annual_diff': mu * 242, 't_nw10': t})
+    return rows
+
+
 def seg_perf(nav: pd.Series, daily_ret: pd.Series, label: str) -> dict:
     p = performance(nav, daily_ret, label)
     split = pd.Timestamp(OOS_START)
@@ -198,21 +230,26 @@ def run():
         timing_ok = timings[strat]
         bench_nav = benches[strat]
         rows, navs = [], {}
+        rets = {}
         for F, T, B in COMBOS:
             cfg = dict(base_cfg, board_rel_vol=bool(B))
             q = quality if F else None
             sigs = {}
+            cand_counts = []
             for d in rebal_dates:
                 if T and not bool(timing_ok.get(d, False)):
                     continue
                 cand = select_stocks(d, raw, f, z, comp, inst, cfg, mode='main',
                                      u_cache=u_cache, pool=pool_arg, quality=q)
+                cand_counts.append(len(cand))
                 if len(cand) >= cfg['min_stocks']:
                     sigs[d] = list(cand.index)
             s = simulate(sigs, raw, dates, cfg)
             p = seg_perf(s['nav'], s['daily_ret'], f'{strat}_F{F}T{T}B{B}')
             p.update({'F': F, 'T': T, 'B': B, 'code': f'F{F}T{T}B{B}',
-                      'n_periods': len(sigs), 'turnover': s['turnover']})
+                      'n_periods': len(sigs), 'turnover': s['turnover'],
+                      'avg_candidates': float(np.mean(cand_counts)) if cand_counts else 0.0,
+                      'empty_candidate_dates': int(sum(1 for x in cand_counts if x < cfg['min_stocks']))})
             mix = {}
             for rec in s['positions']:
                 for b, n in board_all.reindex(rec['codes']).fillna('其他').value_counts().items():
@@ -221,10 +258,14 @@ def run():
             p['board_mix'] = {k: round(v / tot, 4) for k, v in mix.items()}
             rows.append(p)
             navs[p['code']] = s['daily_ret']
+            rets[p['code']] = s['daily_ret']
         df = pd.DataFrame(rows)
         df.to_csv(os.path.join(OUT_DIR, f'factorial_{strat}.csv'), index=False)
+        pd.DataFrame(rets).to_csv(os.path.join(OUT_DIR, f'daily_{strat}.csv'), index_label='date')
         effects = compute_effects(df)
         pd.DataFrame(effects).to_csv(os.path.join(OUT_DIR, f'effects_{strat}.csv'), index=False)
+        itests = interaction_tests(rets, hold=CFG['hold'])
+        pd.DataFrame(itests).to_csv(os.path.join(OUT_DIR, f'interaction_tests_{strat}.csv'), index=False)
 
         # Newey-West 稳健 t 值：现行全开 (1,1,1) 相对逐一关闭单个规则
         full = navs['F1T1B1']
@@ -245,8 +286,12 @@ def run():
         print('  --- NW(10) 稳健性：现行全开 vs 关闭单项 ---', flush=True)
         for k, v in nw.items():
             print(f'  {k} {v["desc"]:14s} 日差 {v["daily_diff"]*1e4:+7.2f}bp  t={v["t_nw10"]:+6.2f}', flush=True)
+        print('  --- 主效应 / 交互效应的 NW(10) t 值（年化差 pp）---', flush=True)
+        for it in itests:
+            print(f'  [{it["period"]}] {it["effect"]:18s} {it["annual_diff"]*100:+7.2f}pp  t={it["t_nw10"]:+6.2f}', flush=True)
         out['strategies'][strat] = {
             'factorial': rows, 'effects': effects, 'nw_vs_full': nw,
+            'interaction_tests': itests,
             'timing_exposure': float(timing_ok.reindex(rebal_dates).fillna(False).mean()),
             'timing_kind': base_cfg['market_timing'],
             'bench_annual': performance(bench_nav, bench_nav.pct_change().dropna())['annual_return'],

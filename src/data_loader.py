@@ -1269,7 +1269,8 @@ def fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=True) -> 
     inc = _fetch_em_ext_report('RPT_DMSK_FN_INCOME', periods, workers=workers, verbose=verbose)
     cf = _fetch_em_ext_report('RPT_DMSK_FN_CASHFLOW', periods, workers=workers, verbose=verbose)
     out = inc.merge(cf, on=['order_book_id', 'report_date'], how='outer')
-    # 公告日取两接口较晚者，保证扣非与现金流数据均已披露（严格 PIT）
+    # 公告日保留两扩展接口较晚者仅作参考；PIT 生效日以基础财报接口 NOTICE_DATE 为准
+    # （RPT_DMSK_FN_* 的 NOTICE_DATE 实为数据更新日期，普遍晚于首次公告约一年）。
     out['ext_notice_date'] = _later_date(out['ext_notice_date_x'], out['ext_notice_date_y'])
     return out[['order_book_id', 'report_date', 'ext_notice_date',
                 'deduct_net_profit', 'operate_cashflow']]
@@ -1297,8 +1298,9 @@ def backfill_financial_ext(start=FIN_START_PERIOD, end_date=None, db_path=DB_PAT
             ext.to_parquet(ext_cache, index=False)
         base = base.drop(columns=['deduct_net_profit', 'operate_cashflow'], errors='ignore')
         merged = base.merge(ext, on=['order_book_id', 'report_date'], how='left')
-        # 严格 PIT：生效公告日取主表与扩展接口较晚者
-        merged['notice_date'] = _later_date(merged['notice_date'], merged['ext_notice_date'])
+        # 注意：扩展接口 RPT_DMSK_FN_INCOME/CASHFLOW 的 NOTICE_DATE 是数据更新日期
+        # 而非首次公告日（实测普遍滞后约一年），不能用于 PIT 生效判断。
+        # 公告日沿用主表 RPT_LICO_FN_CPD 的真实 NOTICE_DATE；扣非与现金流随定期报告同日披露。
         merged = merged.drop(columns=['ext_notice_date'])
         for col in ('deduct_net_profit', 'operate_cashflow'):
             merged[col] = pd.to_numeric(merged[col], errors='coerce')
@@ -1376,7 +1378,7 @@ def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=
             return {'updated': False, 'periods': 0, 'rows': 0}
         ext = fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=verbose)
         df = df.merge(ext, on=['order_book_id', 'report_date'], how='left')
-        df['notice_date'] = _later_date(df['notice_date'], df['ext_notice_date'])
+        # 扩展接口 NOTICE_DATE 为更新日期而非首次公告日，不得覆盖主表真实公告日
         df = df.drop(columns=['ext_notice_date'])
         n = store.save_financials(df, replace_all=full)
         con = store.connect()

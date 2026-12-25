@@ -193,16 +193,18 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 
 `run_interaction_check.py` + `make_interaction_report.py` 在固定行情、8 因子、Walk-Forward 权重与成本口径下，对 F（PIT 财务硬过滤）、T（择时）、B（同板块 vs 全池中位数）做 2×2×2 全组合回测（主策略与成长策略各 8 组合），输出 `results/interaction_check/`（`factorial_*.csv`、`effects_*.csv`、`summary.json`、`report.html`）。
 
-| 发现 | 主策略（全A Top10） | 成长策略（创业板+中小板 Top5） |
+| 发现（年化效应 / NW(10) t） | 主策略（全A Top10） | 成长策略（创业板+中小板 Top5） |
 |------|-------------------|------------------------------|
-| 主效应 F 财务过滤 | 全样本 -0.02pp；样本外 **+1.11pp** | 全样本 **-3.81pp**、样本外 **-5.44pp**（NW t = -2.22，显著） |
-| 主效应 T 择时 | 全样本 +0.64pp（回撤 -32.73%→-28.27%） | 夏普 **+0.104**、样本外 +5.56pp（暴露降至 55.0%） |
-| 主效应 B 板块中位数 | 全样本 +0.39pp、样本外 +0.61pp | 全样本 -0.64pp、样本外（无财务时）+2.43pp |
-| 二阶交互 F×B（最强） | 全样本 **-0.85pp**（F 边际在 B=0 为 +0.42pp、B=1 为 -0.45pp） | 全样本 **-0.93pp**、样本外 **-4.37pp** |
-| 二阶交互 F×T | 样本外 **+0.80pp**（择时与财务互补） | 样本外 +3.65pp |
-| 三阶交互 F×T×B | +0.05pp（可忽略） | +0.27pp（样本外 +1.92pp） |
+| 主效应 F 财务过滤 | 全样本 -0.02pp（t=+0.00）；样本外 +1.11pp（t=+0.69） | 全样本 **-3.81pp（t=-2.16，显著）**、样本外 **-5.44pp（t=-1.69）** |
+| 主效应 T 择时 | 全样本 +0.64pp（t=+0.43，回撤 -32.73%→-28.27%） | 夏普 **+0.104**、样本外 +5.56pp（t=+0.44，暴露降至 55.0%） |
+| 主效应 B 板块中位数 | 全样本 +0.39pp（t=+0.47）、样本外 +0.61pp（t=+1.31） | 全样本 -0.64pp（t=-0.99）、样本外 +2.43pp（t=+0.97） |
+| 二阶交互 F×B（最大点估计） | 全样本 **-0.85pp（t=-1.47）**（F 边际在 B=0 为 +0.42pp、B=1 为 -0.45pp） | 全样本 **-0.93pp（t=-1.38）**、样本外 -4.37pp（t=-1.32） |
+| 二阶交互 F×T | 样本外 +0.80pp（t=+1.07，择时与财务互补） | 样本外 +3.65pp（t=+1.43） |
+| 三阶交互 F×T×B | +0.05pp（t=+0.86，可忽略） | +0.27pp（t=+0.56，样本外 +1.92pp t=+1.11） |
 
-**结论**：三项规则的作用基本可由「主效应 + 一个 F×B 二阶交互」解释。主策略现行 F1T1B1（V3.2）样本外年化 16.90% / 夏普 0.98 / 回撤 -13.81% 三项均最优，但单因素边际差异 Newey-West(10) t 值均不显著（|t| < 0.6）；成长策略财务过滤在两种中位数口径下均显著拖累，维持 F0T1B1（V1.1）不变。
+**结论**：三项规则的作用基本可由「主效应 + 一个 F×B 二阶交互」解释，但**严格 Newey-West(lag=10) 检验下没有任何二阶交互在 5% 水平显著**（最强主策略 F×B t=-1.47，仅接近 10% 边缘）；成长策略只有财务过滤主效应显著为负（t=-2.16）。主策略现行 F1T1B1（V3.2）样本外年化 16.90% / 夏普 0.98 / 回撤 -13.81% 三项均最优，但单因素边际差异均不显著；成长策略财务过滤在两种中位数口径下均显著拖累，维持 F0T1B1（V1.1）不变。
+
+机制补充（`avg_candidates`、`empty_candidate_dates`、`board_mix` 已写入 `factorial_*.csv`）：主策略同板块中位数把创业板占比从 6.2% 抬到 6.9%、中小板 18.6%→19.1%；PIT 财务过滤对候选池规模几乎无损（平均 9.51 vs 9.54 只），F×B 交互来自入选边界个股替换而非池子缩小。逐组合日收益与效应 t 值见 `daily_main.csv` / `daily_growth.csv`、`interaction_tests_main.csv` / `interaction_tests_growth.csv`。
 
 ```bash
 python3 run_interaction_check.py   # 2×2×2 全组合回测与效应分解
@@ -230,7 +232,7 @@ python3 make_wf_monitor_report.py # 生成 results/wf_monitor/report.html
 
 ## PIT 财务场景化扩展（扣非净利润 / 经营现金流 / ROE 分档）
 
-在 `financials` 表补齐两个严格 PIT 字段：扣非归母净利润 `deduct_net_profit`（东方财富 `RPT_DMSK_FN_INCOME::DEDUCT_PARENT_NETPROFIT`）与经营活动现金流净额 `operate_cashflow`（`RPT_DMSK_FN_CASHFLOW::NETCASH_OPERATE`）；生效公告日取业绩报表/扣非/现金流三接口较晚者（`notice_date < T`），全历史 265,030 行扣非覆盖 96.7%、现金流覆盖 99.8%。`src/data_loader.py::backfill_financial_ext` 支持回填与缓存，增量更新同步拉取。
+在 `financials` 表补齐两个严格 PIT 字段：扣非归母净利润 `deduct_net_profit`（东方财富 `RPT_DMSK_FN_INCOME::DEDUCT_PARENT_NETPROFIT`）与经营活动现金流净额 `operate_cashflow`（`RPT_DMSK_FN_CASHFLOW::NETCASH_OPERATE`）；PIT 生效日统一沿用基础业绩报表 `RPT_LICO_FN_CPD` 的真实 `NOTICE_DATE`（`notice_date < T`）；扩展接口 `RPT_DMSK_FN_INCOME/CASHFLOW` 的 `NOTICE_DATE` 实为数据更新日期（实测普遍晚于首次公告约一年），不可用于 PIT 判定，因此不覆盖主表公告日。全历史 265,030 行扣非覆盖 96.7%、现金流覆盖 99.8%。`src/data_loader.py::backfill_financial_ext` 支持回填与缓存，增量更新同步拉取。
 
 `src/financial_scenarios.py` 提供场景化阈值引擎：按 `industry_history.start_date` 时点映射把申万一级 38 类归为 7 个经济属性组（金融/公用稳定/消费医药/周期上游/中游制造/科技TMT/综合其他），与 T 日盘后市值三档（小盘 <50 亿 / 中盘 50–200 亿 / 大盘 >200 亿）交叉，由「行业基准 × 市值修正 × 全局严格度」生成 ROE、扣非占比、现金含量阈值；金融与科技豁免现金含量比率。`src/strategy.py::financial_quality_filter` 为统一入口，默认与现行 `financial_quality_table` 逐元素一致，可通过 `FIN_CFG['cash_ratio_min']=0.30` 或 `FIN_CFG['scenario']={'mode':'scenario'}` 启用。
 
@@ -284,7 +286,7 @@ python3 make_s3_oos_style_neutral_report.py    # 生成报告并复制到工作�
 
 诊断：`src/financial_scenarios.py` 原 `cash_ratio` 用单期累计「经营现金流/归母净利润」，存在强季节性（Q1 通过率 37.4% vs 年报 65.9%，相邻报告期信号翻转率 29.1%），且绝对阈值天然偏向公用/消费/低波大盘。组合层熵平衡（锚定 Top10 ε=0.20）后，原 S3 相对 S1 的年化差由 +1.3pp（NW t=+0.66）翻为 −0.6pp（t=−0.26），确认假共振。
 
-在 `src/financial_scenarios.py` 新增三层可配置改造（默认全关、历史口径零回归）：`cash_basis='ttm'`（滚动四季 TTM=(本期累计+上年全年−上年同期累计)，Q4 取年报；生效公告日取三接口较晚者，严格 PIT，翻转率降至 17.1%）、`cash_min_periods`（连续达标期数）、`cash_rel_group=True` + `cash_rel_q`（行业内相对分位，剥离行业 tilt）。
+在 `src/financial_scenarios.py` 新增三层可配置改造（默认全关、历史口径零回归）：`cash_basis='ttm'`（滚动四季 TTM=(本期累计+上年全年−上年同期累计)，Q4 取年报；生效公告日沿用基础业绩报表真实公告日（严格 PIT；扩展接口公告日为更新日期，不采用），翻转率降至 17.1%）、`cash_min_periods`（连续达标期数）、`cash_rel_group=True` + `cash_rel_q`（行业内相对分位，剥离行业 tilt）。
 
 8 变体 × 主策略 V3.2 同口径回测 + 组合层中性化（`run_s3_antiresonance.py` → `make_s3_antiresonance_report.py` → `results/s3_antiresonance/report.html`）：
 

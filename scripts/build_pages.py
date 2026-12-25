@@ -64,6 +64,11 @@ FILE_LABELS = {
     "s3_oos_style_neutral/report.html": "S3 组合层中性化报告",
     "wf_monitor/report.html": "Walk-Forward 三参数滚动样本外监控",
     "wf_monitor_longterm/report.html": "Walk-Forward 三参数更长期滚动监控",
+    "interaction_check/report.html": "三规则交互检验（财务过滤 × 择时 × 板块中位数）",
+    "interaction_check/interaction_tests_main.csv": "交互效应 NW t 检验（主策略）",
+    "interaction_check/interaction_tests_growth.csv": "交互效应 NW t 检验（成长策略）",
+    "interaction_check/daily_main.csv": "交互组合日收益（主策略）",
+    "interaction_check/daily_growth.csv": "交互组合日收益（成长策略）",
 }
 WEEKDAYS_CN = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -830,6 +835,12 @@ def render_reports_section(files: list[str]) -> str:
             "results/wf_monitor_longterm/report.html",
             "WF 三参数更长期滚动监控",
             "2013–2026 · 回看窗口 12–144 期 · 1/3/5 年滚动 · 制度块与在线调参检验",
+        )
+    if "results/interaction_check/report.html" in file_set:
+        add_row(
+            "results/interaction_check/report.html",
+            "三规则交互检验",
+            "财务过滤 × 择时 × 同板块中位数 · 2×2×2 全组合 · 主效应与交互 NW t 检验",
         )
     if not rows:
         rows.append('<p class="note">暂无可发布的研报与数据文件。</p>')

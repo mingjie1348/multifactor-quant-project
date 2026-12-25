@@ -114,12 +114,40 @@ def effects_table(eff, period='全样本'):
     return rows
 
 
+def itest_table(tests: pd.DataFrame) -> str:
+    order = ["主效应 F 财务过滤", "主效应 T 择时", "主效应 B 板块中位数",
+             "二阶交互 F×T", "二阶交互 F×B", "二阶交互 T×B", "三阶交互 F×T×B"]
+    rows = ""
+    for name in order:
+        cells = []
+        for period in ["全样本", "样本内", "样本外"]:
+            m = tests[(tests["period"] == period) & (tests["effect"] == name)]
+            if len(m):
+                v = float(m.iloc[0]["annual_diff"]) * 100
+                t = float(m.iloc[0]["t_nw10"])
+                cls = "pos" if v >= 0 else "neg"
+                star = "**" if abs(t) >= 1.96 else ("*" if abs(t) >= 1.64 else "")
+                cells.append(f"<td class='{cls}'>{v:+.2f}pp</td><td>{t:+.2f}{star}</td>")
+            else:
+                cells.extend(["<td>—</td>"] * 2)
+        label = (name.replace("主效应 ", "").replace("二阶交互 ", "")
+                 .replace("三阶交互 ", ""))
+        rows += f"<tr><td>{label}</td>{''.join(cells)}</tr>"
+    return rows
+
+
 def build():
     s = json.load(open(os.path.join(OUT, 'summary.json'), encoding='utf-8'))
     fm = pd.read_csv(os.path.join(OUT, 'factorial_main.csv'))
     fg = pd.read_csv(os.path.join(OUT, 'factorial_growth.csv'))
     em = pd.read_csv(os.path.join(OUT, 'effects_main.csv'))
     eg = pd.read_csv(os.path.join(OUT, 'effects_growth.csv'))
+    itm = pd.read_csv(os.path.join(OUT, 'interaction_tests_main.csv'))
+    itg = pd.read_csv(os.path.join(OUT, 'interaction_tests_growth.csv'))
+
+    def _tv(tests, period, effect, col='t_nw10'):
+        m = tests[(tests['period'] == period) & (tests['effect'] == effect)]
+        return float(m.iloc[0][col]) if len(m) else float('nan')
     sm, sg = s['strategies']['main'], s['strategies']['growth']
     codes = fm['code'].tolist()
 
@@ -233,7 +261,7 @@ tr.hl{{background:#fff6f4;font-weight:600}}
 <div class="kpi"><div class="v">{pct(g_f)}</div><div class="l">成长策略财务过滤全样本主效应</div></div>
 <div class="kpi"><div class="v">{g_t_sh:+.3f}</div><div class="l">成长策略择时全样本夏普效应</div></div>
 </div>
-<p class="small">显著性提示：主策略现行全开相对关闭任一单项，配对日收益差 Newey-West(10) t 值均在 ±0.5 内（统计不显著），应主要依据样本外与回撤而非微弱年化差做决策；成长策略关闭财务过滤的 t = {sg['nw_vs_full']['F0T1B1']['t_nw10']:+.2f}（显著）。</p>
+<p class="small">显著性提示（Newey-West lag=10）：主策略 7 项主效应/交互的 t 值全部 |t| &lt; 1.5（最强为 F×B {pct(m_fb)}，t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}），应主要依据样本外与回撤而非微弱年化差做决策；成长策略仅财务过滤主效应在 5% 水平显著（{pct(g_f)}，t = {_tv(itg, "全样本", "主效应 F 财务过滤"):+.2f}），交互项 F×B（t = {_tv(itg, "全样本", "二阶交互 F×B"):+.2f}）与样本外 F×T（t = {_tv(itg, "样本外", "二阶交互 F×T"):+.2f}）均不显著。</p>
 </div>
 
 <section>
@@ -285,10 +313,28 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </section>
 
 <section>
-<h2 class="sec">四、交互机制解读</h2>
+<h2 class="sec">四、主效应与交互效应的显著性（Newey-West）</h2>
+<p>将 8 个组合的日收益线性组合为各效应对比序列（主效应=另两因素全平均；二阶交互=某因素边际效应在另一因素两水平之差；三阶交互=F×T 对比在 B=1 与 B=0 下之差），对日均值差做 Newey-West(lag=10) t 检验以处理 10 日持有重叠；年化差 = 日均差 × 242。* 表示 |t|≥1.64（10% 边缘），** 表示 |t|≥1.96（5% 显著）。</p>
+<h3>主策略（全A Top10 · crash 择时）</h3>
+<table>
+<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+{itest_table(itm)}
+</table>
+<h3>成长策略（创业板+中小板 Top5 · MA20 择时）</h3>
+<table>
+<tr><th rowspan="2">效应项</th><th colspan="2">全样本</th><th colspan="2">样本内 2013–2023</th><th colspan="2">样本外 2024–2026</th></tr>
+<tr><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th><th>年化差</th><th>t 值</th></tr>
+{itest_table(itg)}
+</table>
+<p class="small">统计判读：<b>没有任一二阶交互在 5% 水平显著</b>。主策略 F×B 是点估计最大的交互（{pct(m_fb)}，t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}，仅接近 10% 边缘）；成长策略财务过滤主效应显著为负（t = {_tv(itg, "全样本", "主效应 F 财务过滤"):+.2f}），其 F×B 交互（t = {_tv(itg, "全样本", "二阶交互 F×B"):+.2f}）与样本外 F×T（t = {_tv(itg, "样本外", "二阶交互 F×T"):+.2f}）均不显著。三阶交互在两套策略中都很小（t = {_tv(itm, "全样本", "三阶交互 F×T×B"):+.2f} / {_tv(itg, "全样本", "三阶交互 F×T×B"):+.2f}）。</p>
+</section>
+
+<section>
+<h2 class="sec">五、交互机制解读</h2>
 <h3>1. 主策略：财务过滤与板块中位数互相抵消，但与择时样本外互补</h3>
 <ul>
-<li><b>F×B 是最大交互（全样本 {pct(m_fb)}，夏普 {eff_val(em,'全样本','夏普','二阶交互 F×B'):+.3f}）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="{'pos' if m_fb0>=0 else 'neg'}">{pct(m_fb0)}</span>；在 B=1（同板块中位数）下反转为 <span class="{'pos' if m_fb1>=0 else 'neg'}">{pct(m_fb1)}</span>。原因是同板块中位数会放行创业板/中小板中波动相对本板块偏低、但绝对波动仍高的弹性标的，而 PIT 财务过滤恰好剔除其中亏损/低 ROE 的部分，两者作用于同一批股票，叠加后选股池显著改变、收益互相抵消。</li>
+<li><b>F×B 是点估计最大的交互（全样本 {pct(m_fb)}，夏普 {eff_val(em,'全样本','夏普','二阶交互 F×B'):+.3f}，NW t = {_tv(itm, "全样本", "二阶交互 F×B"):+.2f}，未达 5% 显著）</b>：在 B=0（全市场中位数）下，财务过滤平均边际为 <span class="{'pos' if m_fb0>=0 else 'neg'}">{pct(m_fb0)}</span>；在 B=1（同板块中位数）下反转为 <span class="{'pos' if m_fb1>=0 else 'neg'}">{pct(m_fb1)}</span>。机制上，同板块中位数把创业板占比从 6.2% 抬到 6.9%、中小板从 18.6% 抬到 19.1%，而 PIT 财务过滤更常剔除这些板块中亏损/低 ROE 的标的；但候选池规模几乎不变（平均每期 9.51 vs 9.54 只），说明交互来自入选边界个股的替换而非池子缩小，证据强度有限。</li>
 <li><b>样本外结论反转</b>：样本外财务过滤主效应 <span class="pos">{pct(m_f_oos)}</span>，且与择时呈正向互补（F×T = <span class="pos">{pct(m_ft_oos)}</span>）——择时先过滤急跌踩踏段，财务过滤再提升剩余持仓的质量防御，故 F1T1B1 取得样本外最高年化 {pct0(m_full['OOS_annual'])}、最高夏普 {m_full['OOS_sharpe']:.2f} 与最低回撤 {pct0(m_full['OOS_mdd'])}。这解释了 V3.2「样本内小幅让渡、样本外质量防御改善」的现象。</li>
 <li><b>择时与板块中位数主效应为正</b>：择时全样本 {pct(m_t)}（主要贡献尾部回撤收敛，最大回撤从 -32.73% 改善到 -28.27%），同板块中位数 {pct(m_b)}（样本外 {pct(eff_val(em,'样本外','年化','主效应 B 板块中位数'))}）；两者交互极弱（T×B = {pct(eff_val(em,'全样本','年化','二阶交互 T×B'))}），可视为独立叠加。</li>
 </ul>
@@ -308,7 +354,7 @@ B 板块中位数: 0=20 日波动对比全池中位数 | 1=对比同板块中位
 </section>
 
 <section>
-<h2 class="sec">五、结论与配置建议</h2>
+<h2 class="sec">六、结论与配置建议</h2>
 <div class="warn">
 <ul>
 <li><b>主策略保留 V3.2（F1T1B1）</b>：三项全开在样本外年化、夏普与回撤三项均最优，且财务过滤样本外主效应 +{m_f_oos*100:.2f}pp、与择时互补；但须接受样本内让渡与「单因素边际不显著」的事实，避免把微弱收益差归因于单一规则。</li>
