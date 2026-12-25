@@ -5,7 +5,7 @@ name: 每日全自动研究 & Pages 发布
 # 优化要点：
 # 1. 缓存 data/market.duckdb 与 data/cache（分块断点续传），中断后重跑不从头下载；
 # 2. 首次无缓存时全量下载直下到目标日期，此后每个交易日仅做增量更新；
-# 3. DOWNLOAD_WORKERS=12 提高云端并发，requests 默认超时避免单线程永久挂起；
+# 3. 单只股票的不复权/前复权/PB 三路并行，DOWNLOAD_WORKERS=8（总在途约 24 请求），requests 默认超时避免单线程永久挂起；
 # 4. 缓存按日滚动并仅保留最近 2 份，避免占满仓库 10GB 缓存配额；
 # 5. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
 # 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
@@ -36,7 +36,7 @@ concurrency:
 
 env:
   TZ: Asia/Shanghai
-  DOWNLOAD_WORKERS: "12"
+  DOWNLOAD_WORKERS: "8"
 
 jobs:
   research:
@@ -108,7 +108,7 @@ jobs:
           fi
           export TARGET_DATE
           echo "TARGET_DATE=$TARGET_DATE" >> "$GITHUB_ENV"
-          echo "目标日期: ${TARGET_DATE}, 并发线程: ${DOWNLOAD_WORKERS:-6}"
+          echo "目标日期: ${TARGET_DATE}, 外层并发线程: ${DOWNLOAD_WORKERS:-8}（每只内部 3 路并行）"
           if [ "${FULL_REBUILD:-}" = "true" ] || [ ! -s data/market.duckdb ]; then
             echo "无可用数据库缓存或已强制全量：执行全量下载（分块缓存自动断点续传）"
             python -m src.data_loader --end-date "$TARGET_DATE"
