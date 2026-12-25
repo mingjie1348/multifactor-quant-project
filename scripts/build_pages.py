@@ -58,6 +58,10 @@ FILE_LABELS = {
     "growth_board/summary.json": "成长策略回测汇总 JSON",
     "predictions.json": "主策略预测 JSON",
     "growth_predictions.json": "成长策略预测 JSON",
+    "s3_antiresonance/report.html": "S3 假共振改进验证报告",
+    "financial_scenarios/report.html": "PIT 财务场景化对照报告",
+    "s3_style_neutral/report.html": "S3 去风格成分报告",
+    "s3_oos_style_neutral/report.html": "S3 组合层中性化报告",
 }
 WEEKDAYS_CN = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -812,6 +816,12 @@ def render_reports_section(files: list[str]) -> str:
             "净值与分层数据",
             "nav_curves.csv / summary.json — 净值曲线、权重、通过率与全部绩效字段",
             "查看 →",
+        )
+    if "results/s3_antiresonance/report.html" in file_set:
+        add_row(
+            "results/s3_antiresonance/report.html",
+            "S3 假共振改进验证",
+            "TTM 现金含量 · 多期稳定 · 行业内相对分位 · 组合层中性化收敛检验",
         )
     if not rows:
         rows.append('<p class="note">暂无可发布的研报与数据文件。</p>')
