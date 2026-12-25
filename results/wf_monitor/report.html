@@ -34,7 +34,7 @@ li{margin:6px 0}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
 </style></head><body><div class="wrap">
 <h1>Walk-Forward 三参数 · 长期滚动样本外监控</h1>
-<p class="sub">监控区间 2012-01-04 ~ 2026-12-23（340 个调仓日） · 滚动 OOS 评估 2016–2026（11 个年度 / 5 个制度块） · 数据源：本地 DuckDB（AKShare 免费源，非通达信 MCP）</p>
+<p class="sub">监控区间 2012-01-04 ~ 2026-12-23（340 个调仓日） · 滚动 OOS 评估 2016–2026（11 个年度 / 5 个制度块） · 数据源：本地 DuckDB（AKShare 免费源）</p>
 
 <div class="kpis">
 <div class="kpi"><div class="t">主策略现行 W36/C25%/S0</div><div class="v">15.86%</div><div class="d">夏普 0.86 · 2024–26 +17.67%</div></div>
@@ -144,5 +144,5 @@ w_i(T)   = _cap_weights( (1 − shrink)·max(ICIR_i,0)/Σmax(ICIR,0) + shrink·(
 <div class="note"><b>风险提示</b>：① 所有参数对比为同一历史样本上的事后监控，即使逐期权重无前视，「参数筛选」本身仍存在多重检验与数据挖掘偏差；② 2016–2026 仅覆盖约 1 轮完整牛熊与 2 次极端波动，制度块结论不可直接外推；③ 主策略与成长策略的净值均含 T+1 开盘成交与双边成本假设，高换手对实盘滑点敏感；④ 免费源无完整历史 ST 状态，以当前证券名称近似剔除存在轻微前视；⑤ 权重收缩系数是本轮新增的正则化项，尚无任何实盘验证。</div>
 </div>
 
-<div class="disclaimer">数据来源：本地 DuckDB（AKShare 免费源：新浪日线 / 百度 PB / 申万行业 / 交易所列表），非通达信 MCP。以上基于公开数据的量化研究，仅供参考，不构成投资建议。市场有风险，投资需谨慎；过往表现不预示未来收益。本分析由多条件组合选股工作流生成。</div>
+<div class="disclaimer">数据来源：本地 DuckDB（AKShare 免费源：新浪日线 / 百度 PB / 申万行业 / 交易所列表）。以上基于公开数据的量化研究，仅供参考，不构成投资建议。市场有风险，投资需谨慎；过往表现不预示未来收益。</div>
 </div></body></html>
