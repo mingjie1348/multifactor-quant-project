@@ -177,15 +177,17 @@ _DDL = [
     """,
     """
     CREATE TABLE IF NOT EXISTS financials (
-        order_book_id  VARCHAR,
-        report_date    DATE,
-        notice_date    DATE,
-        roe            DOUBLE,
-        net_profit     DOUBLE,
-        eps            DOUBLE,
-        revenue        DOUBLE,
-        update_date    DATE,
-        source         VARCHAR
+        order_book_id      VARCHAR,
+        report_date        DATE,
+        notice_date        DATE,
+        roe                DOUBLE,
+        net_profit         DOUBLE,
+        deduct_net_profit  DOUBLE,
+        operate_cashflow   DOUBLE,
+        eps                DOUBLE,
+        revenue            DOUBLE,
+        update_date        DATE,
+        source             VARCHAR
     )
     """,
 ]
@@ -271,6 +273,12 @@ class DataStore:
         con = self.connect()
         for ddl in _DDL:
             con.execute(ddl)
+        # 兼容旧库：PIT 财务扩展字段按列幂等补齐（不改变 schema_version）
+        if self.has_table('financials', con):
+            cols = set(self._columns(con, 'financials'))
+            for col in ('deduct_net_profit', 'operate_cashflow'):
+                if col not in cols:
+                    con.execute(f'ALTER TABLE financials ADD COLUMN "{col}" DOUBLE')
         cur = self._get_meta(con, 'schema_version')
         if cur is None:
             self._set_meta(con, {
@@ -446,6 +454,7 @@ class DataStore:
         （按 report_date 删除旧行后写入，用于每日刷新最近报告期），事务内完成。
         """
         cols = ['order_book_id', 'report_date', 'notice_date', 'roe', 'net_profit',
+                'deduct_net_profit', 'operate_cashflow',
                 'eps', 'revenue', 'update_date', 'source']
         con = self.connect()
         self.init_schema()
@@ -457,6 +466,8 @@ class DataStore:
             'notice_date': pd.to_datetime(df['notice_date'], errors='coerce'),
             'roe': pd.to_numeric(df.get('roe'), errors='coerce'),
             'net_profit': pd.to_numeric(df.get('net_profit'), errors='coerce'),
+            'deduct_net_profit': pd.to_numeric(df.get('deduct_net_profit'), errors='coerce'),
+            'operate_cashflow': pd.to_numeric(df.get('operate_cashflow'), errors='coerce'),
             'eps': pd.to_numeric(df.get('eps'), errors='coerce'),
             'revenue': pd.to_numeric(df.get('revenue'), errors='coerce'),
             'update_date': pd.to_datetime(df.get('update_date'), errors='coerce'),
@@ -471,6 +482,8 @@ class DataStore:
             'CAST(report_date AS DATE) AS report_date, '
             'CAST(notice_date AS DATE) AS notice_date, '
             'CAST(roe AS DOUBLE) AS roe, CAST(net_profit AS DOUBLE) AS net_profit, '
+            'CAST(deduct_net_profit AS DOUBLE) AS deduct_net_profit, '
+            'CAST(operate_cashflow AS DOUBLE) AS operate_cashflow, '
             'CAST(eps AS DOUBLE) AS eps, CAST(revenue AS DOUBLE) AS revenue, '
             'CAST(update_date AS DATE) AS update_date, CAST(source AS VARCHAR) AS source '
             'FROM _fin'
@@ -478,7 +491,9 @@ class DataStore:
         con.register('_fin', out)
         try:
             if replace_all:
-                self._replace_from_select(con, 'financials', sel)
+                self._replace_from_select(
+                    con, 'financials', sel,
+                    indexes=[(x[0], x[2]) for x in _INDEXES if x[1] == 'financials'])
             else:
                 con.execute('BEGIN TRANSACTION')
                 try:
@@ -507,6 +522,7 @@ class DataStore:
     def load_financials(self) -> pd.DataFrame:
         """读取全部财报数据（缺失表时返回空表）。"""
         cols = ['order_book_id', 'report_date', 'notice_date', 'roe', 'net_profit',
+                'deduct_net_profit', 'operate_cashflow',
                 'eps', 'revenue', 'update_date', 'source']
         con = self.connect()
         if not self.has_table('financials', con):
@@ -515,7 +531,9 @@ class DataStore:
         df['order_book_id'] = df['order_book_id'].astype(str)
         for c in ('report_date', 'notice_date', 'update_date'):
             df[c] = pd.to_datetime(df[c], errors='coerce').astype('datetime64[ns]')
-        for c in ('roe', 'net_profit', 'eps', 'revenue'):
+        for c in ('roe', 'net_profit', 'deduct_net_profit', 'operate_cashflow', 'eps', 'revenue'):
+            if c not in df.columns:
+                df[c] = np.nan
             df[c] = pd.to_numeric(df[c], errors='coerce').astype(float)
         df['source'] = df['source'].astype(str)
         return df[cols]

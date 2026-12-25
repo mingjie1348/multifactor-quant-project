@@ -1042,6 +1042,12 @@ FIN_START_PERIOD = '2010-03-31'
 FIN_PAGE_SIZE = 500
 FIN_WORKERS = int(os.environ.get('FIN_WORKERS', '8'))
 FIN_REFRESH_PERIODS = 4   # 每次增量刷新最近 4 个报告期（约 1 年），捕获新披露与修订
+FIN_EXT_NAMES = ('RPT_DMSK_FN_INCOME', 'RPT_DMSK_FN_CASHFLOW')
+FIN_EXT_COLUMNS = {
+    'RPT_DMSK_FN_INCOME': 'SECURITY_CODE,REPORT_DATE,NOTICE_DATE,DEDUCT_PARENT_NETPROFIT',
+    'RPT_DMSK_FN_CASHFLOW': 'SECURITY_CODE,REPORT_DATE,NOTICE_DATE,NETCASH_OPERATE',
+}
+FIN_EXT_WORKERS = int(os.environ.get('FIN_EXT_WORKERS', '14'))
 
 
 def _quarter_ends(start, end) -> list[pd.Timestamp]:
@@ -1133,6 +1139,156 @@ def _fetch_financial_period(period, workers=FIN_WORKERS) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _fetch_em_ext_report(report_name: str, periods, workers=FIN_EXT_WORKERS,
+                         verbose=True) -> pd.DataFrame:
+    """按报告期批量拉取东方财富扩展财报接口（扣非净利润 / 经营现金流）。
+
+    使用 datacenter-web 的 RPT_DMSK_FN_INCOME / RPT_DMSK_FN_CASHFLOW，
+    均含 REPORT_DATE 与 NOTICE_DATE，可按报告期全市场分页并发拉取。
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    columns = FIN_EXT_COLUMNS[report_name]
+    value_col = ('deduct_net_profit' if report_name == 'RPT_DMSK_FN_INCOME'
+                 else 'operate_cashflow')
+
+    def base_params(ds):
+        return {
+            'sortColumns': 'NOTICE_DATE,SECURITY_CODE',
+            'sortTypes': '1,1',
+            'pageSize': str(FIN_PAGE_SIZE),
+            'reportName': report_name,
+            'columns': columns,
+            'filter': f"(REPORT_DATE='{ds}')",
+        }
+
+    def first_page(p):
+        ds = pd.Timestamp(p).strftime('%Y-%m-%d')
+        res = (_fin_request(dict(base_params(ds), pageNumber='1')).get('result') or {})
+        return ds, res
+
+    if verbose:
+        print(f'  {report_name}：拉取 {len(periods)} 个报告期首页...', flush=True)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        first = list(ex.map(first_page, periods))
+
+    a_prefix = ('000', '001', '002', '003', '300', '301', '302',
+                '600', '601', '603', '605', '688', '689')
+    key = {'deduct_net_profit': 'DEDUCT_PARENT_NETPROFIT',
+           'operate_cashflow': 'NETCASH_OPERATE'}[value_col]
+
+    def keep_a(part):
+        """按 A 股前缀过滤单页，返回 (过滤后 DataFrame, A 股行数)。"""
+        if not len(part):
+            return part, 0
+        for c in ('SECURITY_CODE', 'REPORT_DATE', 'NOTICE_DATE', key):
+            if c not in part.columns:
+                part[c] = np.nan
+        code = part['SECURITY_CODE'].astype(str).str.strip().str.zfill(6)
+        ok = code.str.startswith(a_prefix)
+        return part.loc[ok], int(ok.sum())
+
+    frames = []
+    tasks = []
+    expected_a = {}
+    for ds, res in first:
+        rows = res.get('data') or []
+        pages = int(res.get('pages') or 0)
+        kept, n_a = keep_a(pd.DataFrame(rows))
+        expected_a[ds] = n_a
+        if len(kept):
+            frames.append(kept)
+        for pg in range(2, pages + 1):
+            tasks.append((ds, pg))
+
+    if verbose:
+        print(f'  {report_name}：并发拉取 {len(tasks)} 个后续分页...', flush=True)
+
+    def fetch_page(task):
+        ds, pg = task
+        jj = _fin_request(dict(base_params(ds), pageNumber=str(pg)))
+        return ds, keep_a(pd.DataFrame((jj.get('result') or {}).get('data') or []))[0]
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        for ds, part in ex.map(fetch_page, tasks):
+            if len(part):
+                expected_a[ds] += len(part)
+                frames.append(part)
+
+    if not frames:
+        return pd.DataFrame(columns=['order_book_id', 'report_date',
+                                     'ext_notice_date', value_col])
+    df = pd.concat(frames, ignore_index=True)
+    code = df['SECURITY_CODE'].astype(str).str.strip().str.zfill(6)
+    out = pd.DataFrame({
+        'order_book_id': code,
+        'report_date': pd.to_datetime(df['REPORT_DATE'], errors='coerce'),
+        'ext_notice_date': pd.to_datetime(df['NOTICE_DATE'], errors='coerce'),
+        value_col: pd.to_numeric(df[key], errors='coerce'),
+    })
+    out = out.dropna(subset=['report_date'])
+    out = out.drop_duplicates(subset=['order_book_id', 'report_date'], keep='last')
+    for ds, exp in expected_a.items():
+        got = int((out['report_date'] == pd.Timestamp(ds)).sum())
+        if exp > 0 and got < exp * 0.99:
+            raise RuntimeError(f'{report_name} 报告期 {ds} 拉取不完整：期望 {exp}，实际 {got}')
+    return out.reset_index(drop=True)
+
+
+def fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=True) -> pd.DataFrame:
+    """拉取扣非归母净利润与经营现金流净额，按 (order_book_id, report_date) 合并。"""
+    inc = _fetch_em_ext_report('RPT_DMSK_FN_INCOME', periods, workers=workers, verbose=verbose)
+    cf = _fetch_em_ext_report('RPT_DMSK_FN_CASHFLOW', periods, workers=workers, verbose=verbose)
+    out = inc.merge(cf, on=['order_book_id', 'report_date'], how='outer')
+    # 公告日取两接口较晚者，保证扣非与现金流数据均已披露（严格 PIT）
+    out['ext_notice_date'] = out[['ext_notice_date_x', 'ext_notice_date_y']].max(axis=1)
+    return out[['order_book_id', 'report_date', 'ext_notice_date',
+                'deduct_net_profit', 'operate_cashflow']]
+
+
+def backfill_financial_ext(start=FIN_START_PERIOD, end_date=None, db_path=DB_PATH,
+                           workers=FIN_EXT_WORKERS, verbose=True, use_cache=True) -> dict:
+    """为现有 financials 表回填扣非净利润与经营现金流（保持原有 ROE/净利等字段不变）。"""
+    end_ts = (pd.Timestamp(end_date).normalize() if end_date is not None
+              else pd.Timestamp.today().normalize())
+    periods = _quarter_ends(start, end_ts)
+    store = DataStore(db_path)
+    try:
+        store.init_schema()
+        store.connect()
+        base = store.load_financials()
+        ext_cache = os.path.join(os.path.dirname(DB_PATH), 'cache', 'fin_ext.parquet')
+        if use_cache and os.path.exists(ext_cache):
+            if verbose:
+                print(f'读取扩展财报缓存 {ext_cache}', flush=True)
+            ext = pd.read_parquet(ext_cache)
+        else:
+            ext = fetch_financial_extended(periods, workers=workers, verbose=verbose)
+            os.makedirs(os.path.dirname(ext_cache), exist_ok=True)
+            ext.to_parquet(ext_cache, index=False)
+        base = base.drop(columns=['deduct_net_profit', 'operate_cashflow'], errors='ignore')
+        merged = base.merge(ext, on=['order_book_id', 'report_date'], how='left')
+        # 严格 PIT：生效公告日取主表与扩展接口较晚者
+        merged['notice_date'] = merged[['notice_date', 'ext_notice_date']].max(axis=1)
+        merged = merged.drop(columns=['ext_notice_date'])
+        for col in ('deduct_net_profit', 'operate_cashflow'):
+            merged[col] = pd.to_numeric(merged[col], errors='coerce')
+        n = store.save_financials(merged, replace_all=True)
+        con = store.connect()
+        cov = con.execute(
+            'SELECT COUNT(*) FILTER (WHERE deduct_net_profit IS NOT NULL), '
+            'COUNT(*) FILTER (WHERE operate_cashflow IS NOT NULL), COUNT(*) FROM financials'
+        ).fetchone()
+        info = {'rows': int(n), 'deduct_cov': int(cov[0]), 'cashflow_cov': int(cov[1]),
+                'total': int(cov[2])}
+        if verbose:
+            print(f'回填完成：{n:,} 条，扣非覆盖 {cov[0]:,}/{cov[2]:,}，'
+                  f'经营现金流覆盖 {cov[1]:,}/{cov[2]:,}', flush=True)
+        return info
+    finally:
+        store.close()
+
+
 def fetch_financial_reports(periods, workers=FIN_WORKERS, verbose=True) -> pd.DataFrame:
     """拉取指定报告期列表的财报数据并合并。"""
     frames = []
@@ -1189,6 +1345,10 @@ def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=
             if verbose:
                 print('  未获取到财报数据，保持现有表不变。')
             return {'updated': False, 'periods': 0, 'rows': 0}
+        ext = fetch_financial_extended(periods, workers=FIN_EXT_WORKERS, verbose=verbose)
+        df = df.merge(ext, on=['order_book_id', 'report_date'], how='left')
+        df['notice_date'] = df[['notice_date', 'ext_notice_date']].max(axis=1)
+        df = df.drop(columns=['ext_notice_date'])
         n = store.save_financials(df, replace_all=full)
         con = store.connect()
         total = int(con.execute('SELECT count(*) FROM financials').fetchone()[0])

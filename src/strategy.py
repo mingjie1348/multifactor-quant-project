@@ -124,6 +124,11 @@ FIN_CFG = {
     'min_annualized_roe': 0.0,   # 年化 ROE 下限（小数；0 表示 ROE 为正）；可调高如 0.05 / 0.07
     'max_report_age_days': 540,  # 最新有效财报报告期距信号日最大天数（约 18 个月）
     'require_positive_profit': True,  # 归母净利润 > 0（非亏损）
+    # 可选扩展（默认 None 保持现行 F1 口径，详见 src/financial_scenarios.py）：
+    #   'cash_ratio_min': 0.30 → 叠加「经营现金流/归母净利 ≥ 30%」（金融豁免）
+    #   'scenario': {'mode': 'scenario', 'tightness': 1.0} → 启用行业×市值场景化阈值
+    'cash_ratio_min': None,
+    'scenario': None,
 }
 # 成长策略：同一 PIT 规则经样本内外对照会显著削弱成长池表现（亏损/低 ROE 成长股贡献大），暂不启用
 GROWTH_FIN_CFG = {**FIN_CFG, 'enabled': False}
@@ -134,6 +139,7 @@ WF_CFG = {
     'window': 36,             # 回看最近 36 个已到期调仓观测（约 1.5 年）
     'min_periods': 24,        # 至少 24 个已到期观测才启用动态权重（约 1 年）；不足则等权预热
     'max_weight': 0.25,       # 单因子权重上限（water-filling 再分配）
+    'shrink': 0.0,            # 向等权收缩系数 λ∈[0,1]：w=(1-λ)·w_ICIR + λ·w_equal，再施加单因子上限
 }
 
 CFG = {
@@ -291,6 +297,27 @@ def financial_quality_table(fin: pd.DataFrame, dates, cfg: dict | None = None,
             mat[idxs, j] = bool(oks[k]) & (age_days <= max_age)
             filled[e:] = True
     return pd.DataFrame(mat, index=dts, columns=pd.Index(all_codes, dtype='object'))
+
+
+def financial_quality_filter(fin: pd.DataFrame, dates, codes, mcap_by_date: pd.DataFrame,
+                             cfg: dict | None = None, db_path=None) -> pd.DataFrame:
+    """PIT 财务质量过滤统一入口。
+
+    - cfg 未设置 cash_ratio_min / scenario 时，完全等价于 financial_quality_table（现行 F1 口径）；
+    - 设置 cash_ratio_min（如 0.30）时，叠加经营现金流/归母净利下限（金融豁免）；
+    - 设置 scenario（如 {'mode': 'scenario', 'tightness': 1.0}）时，启用按行业经济属性与
+      市值分档的场景化阈值，行业取 industry_history.start_date 时点映射，市值取 T 日盘后值。
+    """
+    c = dict(FIN_CFG)
+    c.update(cfg or {})
+    if c.get('scenario') is None and c.get('cash_ratio_min') is None:
+        return financial_quality_table(fin, dates, c, codes=codes)
+    from src.financial_scenarios import financial_quality_scenario, load_industry_group_table
+    sc = dict(c.get('scenario') or {'mode': 'unified'})
+    if c.get('cash_ratio_min') is not None and 'min_cash' not in sc:
+        sc['min_cash'] = float(c['cash_ratio_min'])
+    ind_grp = load_industry_group_table(dates, codes, db_path=db_path)
+    return financial_quality_scenario(fin, dates, codes, mcap_by_date, cfg=sc, ind_grp=ind_grp)
 
 
 def cs_rank_z(df: pd.DataFrame) -> pd.DataFrame:
@@ -457,6 +484,7 @@ def walk_forward_weights(ic: pd.DataFrame, decision_dates, dates, hold: int, cfg
     window = int(wcfg['window'])
     min_periods = int(wcfg['min_periods'])
     max_weight = float(wcfg.get('max_weight') or 0.0) or None
+    shrink = min(max(float(wcfg.get('shrink', 0.0) or 0.0), 0.0), 1.0)
     method = str(wcfg.get('method', 'icir'))
     n_factor = len(FACTOR_NAMES)
     equal = pd.Series(1.0 / n_factor, index=FACTOR_NAMES)
@@ -489,6 +517,8 @@ def walk_forward_weights(ic: pd.DataFrame, decision_dates, dates, hold: int, cfg
                 w = equal.copy()
             else:
                 w = _cap_weights(score / float(score.sum()), max_weight)
+                if shrink > 0:
+                    w = _cap_weights((1.0 - shrink) * w + shrink * equal, max_weight)
         else:
             w = equal.copy()
         rows[t] = w.reindex(FACTOR_NAMES).to_dict()

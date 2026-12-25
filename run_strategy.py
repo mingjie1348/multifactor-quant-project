@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
     START_EVAL, IS_END, OOS_START, CFG, FIN_CFG, FACTOR_GROUPS, FACTOR_NAMES, WF_CFG,
-    load_panels, load_financials, financial_quality_table, cs_rank_z, build_inst_info,
+    load_panels, load_financials, financial_quality_filter, cs_rank_z, build_inst_info,
     universe_at, simulate, performance, yearly_returns, excess_stats, compute_factors,
     composite_score, evaluate_factors, select_stocks, board_of, timing_signal,
     factor_ic_table, walk_forward_weights,
@@ -77,10 +77,15 @@ def run():
     fin_enabled = bool(FIN_CFG.get('enabled', True))
     quality = None
     if fin_enabled:
-        quality = financial_quality_table(fin, decision_dates, FIN_CFG,
-                                          codes=raw['close'].columns)
+        quality = financial_quality_filter(
+            fin, decision_dates, raw['close'].columns,
+            raw['market_cap'].loc[decision_dates], cfg=FIN_CFG)
+        extra = (f'，现金含量 ≥ {FIN_CFG["cash_ratio_min"]:.0%}（金融豁免）'
+                 if FIN_CFG.get('cash_ratio_min') is not None else '')
+        if FIN_CFG.get('scenario'):
+            extra += f'，行业×市值场景 {FIN_CFG["scenario"]}'
         print(f'  财务质量硬过滤已启用：公告日 < T 生效，年化 ROE ≥ '
-              f'{FIN_CFG["min_annualized_roe"]:.0%} 且归母净利润 > 0，'
+              f'{FIN_CFG["min_annualized_roe"]:.0%} 且归母净利润 > 0{extra}，'
               f'报告期最大年龄 {FIN_CFG["max_report_age_days"]} 天；'
               f'最新交易日通过率 {float(quality.loc[last].mean()):.1%}（全代码口径）', flush=True)
     else:
