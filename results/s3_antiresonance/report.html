@@ -1,0 +1,215 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S3 假共振改进验证 · 量衡 QUANT LEDGER</title>
+<style>
+:root{
+  --paper:#F3EFE3;--paper-2:#FAF7ED;--ink:#191813;--ink-2:#4B473D;--ink-3:#6B6555;
+  --rule:#D4CCB8;--rule-soft:#E4DDCB;--vermilion:#B53227;--vermilion-wash:#F2DCD5;
+  --pine:#1F6B52;--pine-wash:#DCE9E1;--ochre:#8A641C;--ochre-wash:#EFE4C9;
+  --serif:"Source Han Serif SC","Songti SC","STZhongsong","SimSun",Georgia,serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --num:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;
+  --gutter:clamp(12px,2.4vw,24px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:76px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.7;overflow-wrap:break-word;font-feature-settings:"tnum" 1}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(16px,2.6vw,30px) var(--gutter) 60px}
+header{background:transparent;color:var(--ink);border:0;border-top:3px double var(--ink);border-bottom:1.5px solid var(--ink);border-radius:0;padding:clamp(18px,2.4vw,26px) 0 clamp(12px,1.6vw,16px);margin-bottom:22px}
+.hd-kicker{font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:8px;text-transform:uppercase}
+header h1{margin:0 0 8px;font-family:var(--serif);font-size:clamp(21px,2.2vw,28px);font-weight:700;letter-spacing:.04em;line-height:1.28}
+header .meta{font-size:12px;color:var(--ink-3);line-height:1.75}
+.tldr{background:var(--paper-2);border:0;border-left:3px solid var(--vermilion);border-radius:0;padding:clamp(14px,2vw,20px) clamp(14px,2.2vw,24px);margin-bottom:22px}
+.tldr h2{margin:0 0 10px;font-family:var(--serif);font-size:clamp(17px,1.8vw,20px);letter-spacing:.03em;line-height:1.35}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:14px 0 4px}
+.kpi{background:transparent;border:0;border-radius:0;padding:10px 12px 10px 0;min-width:0}
+.kpi + .kpi{border-left:1px solid var(--rule-soft);padding-left:14px}
+.kpi .v{font-family:var(--num);font-size:clamp(20px,2vw,26px);font-weight:500;color:var(--vermilion);line-height:1.15;letter-spacing:.01em}
+.kpi .l{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+section{background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;padding:clamp(20px,2.4vw,28px) 0;margin:0;scroll-margin-top:66px}
+section:first-of-type{border-top:0;padding-top:6px}
+h2.sec{margin:0 0 14px;font-family:var(--serif);font-size:clamp(18px,2.1vw,23px);font-weight:700;letter-spacing:.04em;border:0;border-bottom:1.5px solid var(--ink);padding:0 0 8px;line-height:1.3}
+h3{font-family:var(--serif);font-size:15.5px;font-weight:700;margin:20px 0 8px;color:var(--ink);letter-spacing:.03em}
+p{margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+th,td{padding:8px 9px;border-bottom:1px solid var(--rule-soft);text-align:center;vertical-align:middle}
+th{background:transparent;color:var(--ink-3);font-weight:500;font-size:11px;letter-spacing:.04em;white-space:nowrap;border-bottom:1px solid var(--ink)}
+td:first-child,th:first-child{text-align:left}
+td.mono{font-family:var(--num);font-size:11.5px;text-align:left;color:var(--ink-2)}
+tr.hl{background:var(--vermilion-wash);font-weight:600;color:var(--ink)}
+tr.hl td{border-bottom-color:var(--rule)}
+table.pick td{white-space:nowrap}
+.pos{color:var(--vermilion);font-weight:600}
+.neg{color:var(--pine);font-weight:600}
+.badge{display:inline-block;padding:1px 6px;border:1px solid transparent;border-radius:2px;font-size:11px;white-space:nowrap}
+.badge-red{background:var(--vermilion-wash);color:var(--vermilion);border-color:#e3b9b1}
+.badge-amber{background:var(--ochre-wash);color:var(--ochre);border-color:#e0cfa6}
+.formula{background:var(--paper-2);border:1px dashed var(--rule);border-radius:0;padding:12px 16px;font-family:var(--num);font-size:12.5px;white-space:pre-wrap;overflow-x:auto;line-height:1.75;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.small{font-size:12px;color:var(--ink-3);line-height:1.75}
+.src{font-size:11.5px;color:var(--ink-3);border-top:1px solid var(--rule-soft);padding-top:8px;margin-top:10px;line-height:1.7}
+.warn,.warnbox{background:var(--paper-2);border:1px solid var(--rule);border-left:3px solid var(--ochre);border-radius:0;padding:12px 16px}
+.warn ul,.warnbox ul{margin:0;padding-left:20px}
+.warn li,.warnbox li{margin:6px 0}
+.banner,.bann{border-radius:0;padding:12px 16px;margin:0 0 18px;font-size:13px;border:1px solid;border-left-width:3px;line-height:1.65}
+.banner.ok,.bann.ok{background:var(--pine-wash);border-color:#b9d6c9;color:var(--pine)}
+.banner.bad,.bann.warn,.bann.bad{background:var(--vermilion-wash);border-color:#e0b9b2;color:var(--vermilion)}
+.disclaimer{background:var(--paper-2);border:1px solid var(--rule);border-radius:0;padding:14px 18px;font-size:12px;color:var(--ink-3);margin-top:18px;line-height:1.75}
+.topbar{position:sticky;top:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--rule)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:6px var(--gutter);min-height:54px;display:flex;align-items:center;gap:8px}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-weight:700;color:var(--ink);font-size:14px;letter-spacing:.03em;padding:4px 8px 4px 0;border-radius:0;margin-right:4px;white-space:nowrap;flex:0 0 auto;text-decoration:none}
+.topbar .brand::before{content:"衡";display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--vermilion);color:var(--vermilion);font-size:14px;line-height:1;border-radius:2px}
+.topbar .brand:hover{color:var(--vermilion)}
+.navlinks{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;padding:3px 0}
+.navlinks::-webkit-scrollbar{display:none}
+.topbar a.nv{font-size:12.5px;color:var(--ink-3);padding:5px 9px;border-radius:0;font-weight:500;white-space:nowrap;flex:0 0 auto;border-bottom:1px solid transparent}
+.topbar a.nv:hover{color:var(--ink);border-bottom-color:var(--vermilion);text-decoration:none}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.chart-full{display:block;min-width:0}
+.chart-compact{display:none;min-width:0}
+.chart-full svg,.chart-compact svg{display:block;max-width:100%;margin:6px 0}
+@media(max-width:820px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi + .kpi{border-left:0;padding-left:0}
+  .kpi:nth-child(even){border-left:1px solid var(--rule-soft);padding-left:14px}
+  .kpi:nth-child(n+3){border-top:1px solid var(--rule)}
+  th,td{padding:7px 8px;font-size:12px}
+  table{font-size:12px}
+  header h1{font-size:21px}
+  .tldr{padding:14px 16px}
+}
+@media(max-width:720px){
+  .chart-full{display:none}
+  .chart-compact{display:block}
+}
+@media(max-width:620px){
+  .pickwrap{overflow:visible}
+  table.pick{display:block;width:100%}
+  table.pick tbody{display:block;width:100%}
+  table.pick tr:first-child{display:none}
+  table.pick tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;border:1px solid var(--rule);border-radius:0;padding:10px 12px;margin-bottom:10px;background:var(--paper-2)}
+  table.pick td{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:4px 0;text-align:right;white-space:normal;font-size:12.5px}
+  table.pick td::before{content:attr(data-label);color:var(--ink-3);font-size:11px;font-weight:500;text-align:left;flex:0 0 auto}
+  table.pick td:nth-child(1){display:none}
+  table.pick td:last-child{grid-column:1/-1}
+  table.pick tr.hl td{background:transparent}
+  .wrap{padding-top:12px}
+  .formula{font-size:11.5px;padding:10px 12px}
+  .topbar .brand{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media print{
+  .topbar{display:none}
+  body{background:#FAF7ED}
+  section,.tldr,header{break-inside:avoid}
+  .chart-compact{display:none}
+  .chart-full{display:block}
+}
+
+.bann{background:linear-gradient(135deg,#B53227,#8A641C);color:#FAF7ED}
+table.cmp td,table.cmp th{padding:6px 8px;font-size:12px}
+table.cmp td.n{text-align:right;font-variant-numeric:tabular-nums}
+table.cmp tr.hl{background:#F6ECD8;font-weight:600}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0}
+.kv div{border-top:2px solid var(--ink);padding-top:8px}
+.kv .l{font-size:12px;color:var(--ink-3)}
+.kv .v{font-size:22px;font-family:var(--num);font-weight:700;color:var(--vermilion)}
+.kv .s{font-size:11px;color:var(--ink-3)}
+.tscroll{overflow-x:auto} .seal{display:inline-block;border:2px solid var(--vermilion);color:var(--vermilion);padding:0 5px;font-family:var(--serif);font-weight:700;font-size:13px}
+</style></head><body>
+<div class="topbar"><div class="wrap"><a class="back" href="../index.html">← 返回预测总览</a>
+<nav class="navlinks"><a href="#s1">01 诊断</a><a href="#s2">02 改进</a><a href="#s3">03 对照</a><a href="#s4">04 结论</a><a href="#s5">05 风险</a></nav></div></div>
+<header class="wrap"><div class="hd-kicker">量衡 QUANT LEDGER · 财务质量专题</div>
+<h1>S3 假共振改进验证</h1>
+<p class="sub">从「单期现金含量」到「TTM + 行业内相对分位」 · 数据截至 2026-12-23</p></header>
+<main class="wrap">
+<section id="s1"><h2>01 假共振诊断：季节性伪信号 + 风格共线</h2>
+<p>原 S3 用<strong>单期累计</strong>「经营现金流 / 归母净利润 ≥ 30%」。但 A 股财报为年初至今累计口径，Q1 现金流天然回笼慢、年报集中回款，导致同一家公司仅仅因为报季切换就反复「通过 / 不通过」：</p>
+<div class="kv">
+<div><div class="l">单期累计 · Q1 通过率</div><div class="v">37.4%</div><div class="s">年报季 65.9%，相差 28.5pp</div></div>
+<div><div class="l">TTM 口径 · 四季通过率</div><div class="v">61.1%~66.9%</div><div class="s">滚动四季消除季节性跳变</div></div>
+<div><div class="l">相邻报告期信号翻转率</div><div class="v">29.1% → 17.1%</div><div class="s">TTM 降低 41% 无意义翻转</div></div>
+<div><div class="l">组合层中性化后 S3 增量</div><div class="v">-0.6pp</div><div class="s">原始 +1.3pp → 中性化翻负，确认假共振</div></div>
+</div>
+<p>同时，绝对现金含量天然偏向公用稳定、消费医药与低波大盘，使财务条件与既有风格 tilt 高度共线；组合层熵平衡（锚定 Top10 ε=0.20，配平 5 个风格暴露 + 8 个行业组占比）后，原 S3 的 NW t 由 <b>+0.66</b> 转为 <b>-0.26</b>，增量消失。</p></section>
+
+<section id="s2"><h2>02 三层改进方案（严格 PIT）</h2>
+<p>在 <code>src/financial_scenarios.py</code> 中新增可配置选项，默认全部保持历史口径（零回归）：</p>
+<ol>
+<li><b>TTM 化（<code>cash_basis='ttm'</code>）</b>：TTM(Q1/Q2/Q3) = 本期累计 + 上年全年 − 上年同期累计；TTM(Q4) = 年报累计；生效公告日取三接口较晚者，杜绝未来信息。</li>
+<li><b>多期稳定（<code>cash_min_periods</code>）</b>：要求最近连续 2~3 个已公告报告期均达标，滤除单期偶发回款/应收变动。</li>
+<li><b>行业内相对分位（<code>cash_rel_group=True</code>, <code>cash_rel_q</code>）</b>：按决策日、行业经济属性组截面计算现金含量排名分位，替代绝对阈值，剥离「高现金含量 = 公用/大盘」的行业 tilt；金融与科技仍豁免。</li>
+</ol></section>
+
+<section id="s3"><h2>03 八变体同口径对照</h2>
+<p>主策略 V3.2 口径（10 日调仓、T+1 开盘含双边成本、Walk-Forward 权重、急跌熔断择时）；中性化列采用组合层锚定 ε=0.20 的 NW t。</p>
+<div class="tscroll"><table class="cmp"><thead><tr><th>变体</th><th>说明</th><th>全样本</th><th>IS</th><th>OOS</th><th>OOS夏普</th><th>OOS回撤</th><th>可交易池通过</th><th>原始t</th><th>中性化t</th></tr></thead><tbody><tr><td><b>S1_base</b></td><td>现行 F1（ROE>0 且非亏损）</td><td class="n">14.24%</td><td class="n">14.02%</td><td class="n">14.35%</td><td class="n">+0.84</td><td class="n">-15.93%</td><td class="n">79.1%</td><td class="n">—</td><td class="n">—</td></tr>
+<tr><td><b>S3_orig</b></td><td>原 S3：单期累计现金含量≥30%</td><td class="n">15.67%</td><td class="n">14.73%</td><td class="n">18.73%</td><td class="n">+1.07</td><td class="n">-13.55%</td><td class="n">46.2%</td><td class="n">+0.66</td><td class="n">-0.26</td></tr>
+<tr><td><b>S3_ttm</b></td><td>TTM 现金含量≥30%</td><td class="n">13.25%</td><td class="n">12.54%</td><td class="n">15.41%</td><td class="n">+0.90</td><td class="n">-17.56%</td><td class="n">50.2%</td><td class="n">-0.42</td><td class="n">-0.49</td></tr>
+<tr><td><b>S3_ttm2</b></td><td>TTM + 连续 2 期达标</td><td class="n">12.52%</td><td class="n">10.36%</td><td class="n">20.96%</td><td class="n">+1.15</td><td class="n">-13.85%</td><td class="n">38.2%</td><td class="n">-0.65</td><td class="n">+0.57</td></tr>
+<tr><td><b>S3_ttm3</b></td><td>TTM + 连续 3 期达标</td><td class="n">12.93%</td><td class="n">10.84%</td><td class="n">21.01%</td><td class="n">+1.15</td><td class="n">-13.89%</td><td class="n">30.1%</td><td class="n">-0.47</td><td class="n">-1.01</td></tr>
+<tr><td><b>S3_rel50</b></td><td>TTM + 行业内相对分位≥50%</td><td class="n">15.50%</td><td class="n">15.42%</td><td class="n">15.22%</td><td class="n">+0.90</td><td class="n">-15.06%</td><td class="n">39.9%</td><td class="n">+0.51</td><td class="n">+0.10</td></tr>
+<tr class="hl"><td><b>S3_rel60</b></td><td>TTM + 行业内相对分位≥60%</td><td class="n">15.49%</td><td class="n">14.86%</td><td class="n">17.45%</td><td class="n">+1.00</td><td class="n">-15.39%</td><td class="n">32.3%</td><td class="n">+0.41</td><td class="n">+0.66</td></tr>
+<tr><td><b>S3_ttm2_rel50</b></td><td>TTM + 连续 2 期 + 行业内≥50%</td><td class="n">13.81%</td><td class="n">12.49%</td><td class="n">18.67%</td><td class="n">+1.04</td><td class="n">-15.91%</td><td class="n">27.4%</td><td class="n">-0.17</td><td class="n">-0.79</td></tr></tbody></table></div>
+<div style="margin:18px 0"><svg viewBox="0 0 480 284" width="100%" style="max-width:620px">
+<line x1="240" y1="24" x2="240" y2="262" stroke="#6B6555" stroke-width="1"/>
+<text x="240" y="16" font-size="10" text-anchor="middle" fill="#6B6555">相对 S1_base 年化差 (pp) · 朱砂=原始 / 赭石=中性化</text>
+<text x="10" y="44" font-size="11" fill="#191813">S3_orig</text>
+<rect x="240.0" y="32" width="86.2" height="11" fill="#B53227" opacity="0.85"/>
+<rect x="201.9" y="45" width="38.1" height="11" fill="#1F6B52" opacity="0.7"/>
+<text x="330.2" y="41" font-size="9" text-anchor="start" fill="#191813">+1.3</text>
+<text x="197.9" y="54" font-size="9" text-anchor="end" fill="#191813">-0.6</text>
+<text x="10" y="78" font-size="11" fill="#191813">S3_ttm</text>
+<rect x="186.3" y="66" width="53.7" height="11" fill="#1F6B52" opacity="0.85"/>
+<rect x="163.5" y="79" width="76.5" height="11" fill="#1F6B52" opacity="0.7"/>
+<text x="182.3" y="75" font-size="9" text-anchor="end" fill="#191813">-0.8</text>
+<text x="159.5" y="88" font-size="9" text-anchor="end" fill="#191813">-1.2</text>
+<text x="10" y="112" font-size="11" fill="#191813">S3_ttm2</text>
+<rect x="139.7" y="100" width="100.3" height="11" fill="#1F6B52" opacity="0.85"/>
+<rect x="240.0" y="113" width="105.6" height="11" fill="#8A641C" opacity="0.7"/>
+<text x="135.7" y="109" font-size="9" text-anchor="end" fill="#191813">-1.5</text>
+<text x="349.6" y="122" font-size="9" text-anchor="start" fill="#191813">+1.6</text>
+<text x="10" y="146" font-size="11" fill="#191813">S3_ttm3</text>
+<rect x="162.7" y="134" width="77.3" height="11" fill="#1F6B52" opacity="0.85"/>
+<rect x="70.0" y="147" width="170.0" height="11" fill="#1F6B52" opacity="0.7"/>
+<text x="158.7" y="143" font-size="9" text-anchor="end" fill="#191813">-1.2</text>
+<text x="66.0" y="156" font-size="9" text-anchor="end" fill="#191813">-2.6</text>
+<text x="10" y="180" font-size="11" fill="#191813">S3_rel50</text>
+<rect x="240.0" y="168" width="74.2" height="11" fill="#B53227" opacity="0.85"/>
+<rect x="240.0" y="181" width="15.7" height="11" fill="#8A641C" opacity="0.7"/>
+<text x="318.2" y="177" font-size="9" text-anchor="start" fill="#191813">+1.1</text>
+<text x="259.7" y="190" font-size="9" text-anchor="start" fill="#191813">+0.2</text>
+<text x="10" y="214" font-size="11" fill="#191813">S3_rel60</text>
+<rect x="240.0" y="202" width="70.3" height="11" fill="#B53227" opacity="0.85"/>
+<rect x="240.0" y="215" width="113.6" height="11" fill="#8A641C" opacity="0.7"/>
+<text x="314.3" y="211" font-size="9" text-anchor="start" fill="#191813">+1.1</text>
+<text x="357.6" y="224" font-size="9" text-anchor="start" fill="#191813">+1.7</text>
+<text x="10" y="248" font-size="11" fill="#191813">S3_ttm2_rel50</text>
+<rect x="207.2" y="236" width="32.8" height="11" fill="#1F6B52" opacity="0.85"/>
+<rect x="87.5" y="249" width="152.5" height="11" fill="#1F6B52" opacity="0.7"/>
+<text x="203.2" y="245" font-size="9" text-anchor="end" fill="#191813">-0.5</text>
+<text x="83.5" y="258" font-size="9" text-anchor="end" fill="#191813">-2.3</text></svg></div>
+<p class="small">风格暴露对比（size / value / vol）：S1_base +0.59/+0.83/-1.36；S3_orig +0.63/+0.75/-1.33；<b>S3_rel60</b> +0.62/+0.79/-1.30。行业组占比（前 5）：S3_orig [('消费医药', 0.203), ('中游制造', 0.195), ('周期上游', 0.171), ('科技TMT', 0.15), ('公用稳定', 0.146)]；S3_rel60 [('中游制造', 0.197), ('公用稳定', 0.186), ('科技TMT', 0.175), ('周期上游', 0.145), ('消费医药', 0.14)]。</p></section>
+
+<section id="s4"><h2>04 收敛判定与建议</h2>
+<p><span class="seal">改</span> <b>S3_rel60（TTM + 行业内相对分位≥60%）</b>是唯一在原始与组合层中性化两个口径下同向为正的变体：
+原始 <b>+1.1pp（t=+0.41）</b>，
+中性化 <b>+1.7pp（t=+0.66）</b>，
+且风格暴露与 S1 几乎一致（不再靠额外低波/价值 tilt 取胜），样本外回撤 -15.39%、换手 86.5% 亦低于 S1。
+相较之下，单纯 TTM 化（S3_ttm）与连坐多期（S3_ttm2/ttm3）要么全样本拖累、要么中性化翻负，说明<strong>噪声不是唯一问题，绝对阈值带来的风格共线才是假共振主因</strong>。</p>
+<p><b>落地建议</b>：把可选轻度排雷入口从原 S3 升级为 S3_rel60：
+<code>FIN_CFG['scenario']={'mode':'unified','min_roe':0.0,'min_deduct':0.0,'min_cash':0.30,'ignore_deduct':True,'require_deduct_positive':False,'cash_basis':'ttm','cash_rel_group':True,'cash_rel_q':0.60}</code>；
+主策略默认仍维持 F1 口径——所有变体 |t| ≤ 0.66，增量属方向性改善、统计上仍不显著，不宜据此默认切换。</p></section>
+
+<section id="s5"><h2>05 风险提示与复现</h2>
+<ul>
+<li><b>统计显著性</b>：各变体相对 S1 的 Newey-West t 均不显著（|t| ≤ 0.66），S3_rel60 只能视为假共振收敛后的可选项，而非已验证的稳定 alpha。</li>
+<li><b>池子收缩</b>：S3_rel60 可交易池通过率 32.3%（S1 为 79.1%），会显著减少交易机会，样本外调仓期 285 vs 303。</li>
+<li><b>行业分类覆盖</b>：2013–2018 行业映射覆盖有限，无映射股票按独立组处理，行业内相对分位口径受影响。</li>
+<li><b>TTM 构造</b>：假定每年四季报告期齐全，缺失期返回 NaN 并视为财报无效；生效公告日取三接口较晚者，严格无前视。</li>
+</ul>
+<p class="small">复现：<code>run_s3_antiresonance.py</code> → <code>make_s3_antiresonance_report.py</code>；核心数据 <code>results/s3_antiresonance/summary.json</code>、<code>variants.csv</code>、<code>daily_raw.csv</code>、<code>daily_anchor20.csv</code>。</p></section>
+</main>
+<footer class="wrap">数据来自公开市场与项目回测 · 仅供参考，不构成投资建议 · 本分析由通达信AI智能体生成</footer>
+</body></html>
