@@ -10,7 +10,7 @@
 两套策略每日各自输出预测清单、每期权重明细与完整研报，由 GitHub Pages 首页同时展示；**任一策略择时未通过时，页面顶部、研报与每日 Actions 运行摘要会置顶提醒，并把当日清单标注为「观察名单，不代表本期持仓」**。
 
 - **数据源**：全部免费、免注册，行情与估值通过 AKShare 获取（新浪财经日线、百度股市通市净率、申万宏源行业分类、交易所股票列表）；财务质量数据直接调用东方财富业绩报表接口 `RPT_LICO_FN_CPD`，取 `NOTICE_DATE`（公告日）与 `UPDATE_DATE`（更新日）严格区分，避免 AKShare 封装字段「最新公告日期」实为更新日带来的前视。
-- **数据存储**：Parquet + DuckDB 混合架构（schema v3）——`bars` 事实表以 ZSTD 按年分区存于 `data/parquet/bars/`（约 324 MB，17 个年份分区），小维度与财报表存于 `data/market.duckdb`（约 24 MB），通过 DuckDB `VIEW bars` 统一查询（均不随仓库上传）；GitHub Actions 按日缓存两者与下载分块，实现云端全自动重算与 Pages 发布。
+- **数据存储**：Parquet + DuckDB 混合架构（schema v3）——`bars` 事实表以 ZSTD 按年分区存于 `data/cache/parquet/bars/`（约 324 MB，17 个年份分区），小维度与财报表存于 `data/market.duckdb`（约 24 MB），通过 DuckDB `VIEW bars` 统一查询（均不随仓库上传）；GitHub Actions 按日缓存两者与下载分块，实现云端全自动重算与 Pages 发布。
 - **线上页面**：`https://mingjie1348.github.io/multifactor-quant-project/` —— 全自适应「账簿晨报 Ledger Brief」首页（桌面 / 平板 / 手机自动重排）：结论先行（主策略风控择时与成长策略板块择时的「正常开仓 / 暂不开仓」、触发值与阈值余量）→ 主策略 Top10 账簿表 + 策略档案侧栏（KPI、迷你净值图、PIT 通过率）→ 成长策略观察名单与修复参考位 → 研报与数据链接；完整 13 项指标、分层绩效与全部数据文件收进可展开详情；两份完整回测研报页套用同一套设计令牌与吸顶锚点导航。
 
 ## 项目结构
@@ -18,8 +18,7 @@
 ```
 ├── data/
 │   ├── market.duckdb      # DuckDB 小维度/元数据/财报表（约 24 MB，不随仓库上传）
-│   ├── parquet/bars/      # bars 事实表：按年分区 ZSTD Parquet（y=YYYY/*.parquet，约 324 MB）
-│   ├── cache/             # 分块下载缓存（断点续传用，可整体删除）
+│   ├── cache/             # 下载分块缓存 + parquet/bars/（bars 事实表：按年分区 ZSTD Parquet，约 324 MB）
 │   └── tmp/               # DuckDB 溢写临时目录
 ├── src/
 │   ├── config.py          # 全局配置（DB_PATH / CACHE_DIR / 研究窗口）
@@ -164,7 +163,7 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 
 | 表 | 主键/粒度 | 说明 |
 |----|-----------|------|
-| `bars`（Parquet 视图） | (trade_date, order_book_id) | 日频面板长表：open/high/low/close/volume/amount/turnover_rate/market_cap/bm（前复权口径）；按年分区 `data/parquet/bars/y=YYYY/*.parquet`，ZSTD 压缩，14,678,983 行约 324 MB |
+| `bars`（Parquet 视图） | (trade_date, order_book_id) | 日频面板长表：open/high/low/close/volume/amount/turnover_rate/market_cap/bm（前复权口径）；按年分区 `data/cache/parquet/bars/y=YYYY/*.parquet`，ZSTD 压缩，14,678,983 行约 324 MB |
 | `adjust_scale` | order_book_id | 复权归一化系数（增量更新用）：最新前复权价 = OHLC / scale |
 | `instruments` | order_book_id | 股票列表（含上市/退市日期与名称） |
 | `industry_history` | (order_book_id, start_date) | 申万行业分类历史（按 start_date 时点还原，无前视） |
