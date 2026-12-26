@@ -1,16 +1,16 @@
 name: 每日全自动研究 & Pages 发布
 
-# 全自动闭环：定时/手动触发 → 缓存恢复 DuckDB + 下载分块 → 行情 + 财报增量更新（首次全量）
+# 全自动闭环：定时/手动触发 → 缓存恢复 Parquet + DuckDB + 下载分块 → 行情 + 财报增量更新（首次全量）
 # → 主策略因子检验/回测 → 生成 HTML 研报与预测 JSON → 构建并发布 GitHub Pages。
 # 优化要点：
-# 1. 缓存 data/market.duckdb 与 data/cache（分块断点续传），中断后重跑不从头下载；
+# 1. 缓存 data/parquet（bars 按年分区 ZSTD）+ data/market.duckdb（小维度表）+ data/cache（分块断点续传）；
 # 2. 首次无缓存时全量下载直下到目标日期，此后每个交易日仅做增量更新；
 # 3. 单只股票的不复权/前复权/PB 三路并行，DOWNLOAD_WORKERS=8（总在途约 24 请求），requests 默认超时避免单线程永久挂起；
 # 4. 缓存按日滚动并仅保留最近 2 份，避免占满仓库 10GB 缓存配额；
 # 5. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
 # 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
-# 7. 缓存键绑定 schema_version 且禁止跨版本无限回退；恢复后立即执行受控迁移与结构校验。
-#    其中 s1 与旧哈希回退仅用于 v1->v2 一次性过渡，后续版本应删除。
+# 7. 缓存键绑定 schema_version 且禁止跨版本无限回退；恢复后立即执行受控迁移、紧凑化与结构校验。
+#    其中 s2 回退仅用于 v2->v3 一次性迁移过渡，首个 s3 缓存生成后应删除。
 # 8. 研究完成后将更新后的 results/ 回写到 main，确保仓库状态与线上 Pages 一致；
 #    否则后续任何 push（README/报告）触发的轻量发布都会用仓库旧结果覆盖线上最新日期。
 
@@ -71,22 +71,23 @@ jobs:
           echo "version=$(python -c 'from src.storage import SCHEMA_VERSION; print(SCHEMA_VERSION)')" >> "$GITHUB_OUTPUT"
           echo "fingerprint=$(python -c 'from src.storage import SCHEMA_FINGERPRINT; print(SCHEMA_FINGERPRINT)')" >> "$GITHUB_OUTPUT"
 
-      - name: 恢复 DuckDB 与下载分块缓存
+      - name: 恢复 Parquet + DuckDB 与下载分块缓存
         id: cache-data
         uses: actions/cache/restore@v4
         with:
           path: |
             data/market.duckdb
+            data/parquet
             data/cache
           key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
             quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-
-            quant-data-${{ runner.os }}-s1-
-            quant-data-${{ runner.os }}-186aee3a0f9edd6c5d2850e2bbcdb662852c5a025dcb37e939dfa91d11efbbf8-
+            quant-data-${{ runner.os }}-s2-
 
-      - name: 校验存储结构（含 v1 到 v2 受控迁移）
+      - name: 校验存储结构（含 v2 到 v3 受控迁移）与紧凑化
         run: |
           python -c "from src.storage import get_store; store = get_store(); store.init_schema(); store.close()"
+          python -m src.storage compact
           python -m src.storage validate
 
       - name: 清理遗留因子表（factor_panel / factor_meta）
@@ -137,7 +138,8 @@ jobs:
           target = os.environ['TARGET_DATE']
           store = get_store()
           con = store.connect()
-          for tbl in ('bars', 'factor_panel', 'calendar'):
+          store.truncate_bars_after(target)
+          for tbl in ('factor_panel', 'calendar'):
               if not store.has_table(tbl, con):
                   continue
               n = con.execute(f'SELECT count(*) FROM {tbl} WHERE trade_date > CAST(? AS DATE)', [target]).fetchone()[0]
