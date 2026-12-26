@@ -10,19 +10,20 @@
 两套策略每日各自输出预测清单、每期权重明细与完整研报，由 GitHub Pages 首页同时展示；**任一策略择时未通过时，页面顶部、研报与每日 Actions 运行摘要会置顶提醒，并把当日清单标注为「观察名单，不代表本期持仓」**。
 
 - **数据源**：全部免费、免注册，行情与估值通过 AKShare 获取（新浪财经日线、百度股市通市净率、申万宏源行业分类、交易所股票列表）；财务质量数据直接调用东方财富业绩报表接口 `RPT_LICO_FN_CPD`，取 `NOTICE_DATE`（公告日）与 `UPDATE_DATE`（更新日）严格区分，避免 AKShare 封装字段「最新公告日期」实为更新日带来的前视。
-- **数据存储**：单个 DuckDB 库 `data/market.duckdb`（不随仓库上传）；GitHub Actions 按日缓存数据库与下载分块，实现云端全自动重算与 Pages 发布。
+- **数据存储**：Parquet + DuckDB 混合架构（schema v3）——`bars` 事实表以 ZSTD 按年分区存于 `data/parquet/bars/`（约 324 MB，17 个年份分区），小维度与财报表存于 `data/market.duckdb`（约 24 MB），通过 DuckDB `VIEW bars` 统一查询（均不随仓库上传）；GitHub Actions 按日缓存两者与下载分块，实现云端全自动重算与 Pages 发布。
 - **线上页面**：`https://mingjie1348.github.io/multifactor-quant-project/` —— 全自适应「账簿晨报 Ledger Brief」首页（桌面 / 平板 / 手机自动重排）：结论先行（主策略风控择时与成长策略板块择时的「正常开仓 / 暂不开仓」、触发值与阈值余量）→ 主策略 Top10 账簿表 + 策略档案侧栏（KPI、迷你净值图、PIT 通过率）→ 成长策略观察名单与修复参考位 → 研报与数据链接；完整 13 项指标、分层绩效与全部数据文件收进可展开详情；两份完整回测研报页套用同一套设计令牌与吸顶锚点导航。
 
 ## 项目结构
 
 ```
 ├── data/
-│   ├── market.duckdb      # DuckDB 数据库（唯一数据源，不随仓库上传）
+│   ├── market.duckdb      # DuckDB 小维度/元数据/财报表（约 24 MB，不随仓库上传）
+│   ├── parquet/bars/      # bars 事实表：按年分区 ZSTD Parquet（y=YYYY/*.parquet，约 324 MB）
 │   ├── cache/             # 分块下载缓存（断点续传用，可整体删除）
 │   └── tmp/               # DuckDB 溢写临时目录
 ├── src/
 │   ├── config.py          # 全局配置（DB_PATH / CACHE_DIR / 研究窗口）
-│   ├── storage.py         # DuckDB 存储层：schema、面板读写、增量追加、CLI
+│   ├── storage.py         # Parquet + DuckDB 混合存储层（schema v3、受控迁移、validate、CLI）
 │   ├── data_loader.py     # 数据下载、缓存、面板组装并写入 DuckDB（全量 + 行情/财报增量）
 │   ├── updater.py         # 行情 + 财报增量更新入口（python -m src.updater）
 │   └── strategy.py        # 主策略 + 成长池定义：因子群、股票池、PIT 财务过滤、选股、IC 与回测引擎
@@ -159,11 +160,11 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 >
 > 成长策略高波动（2015 年 +117%、2018 年 -36% 量级），建议与主策略组合使用；详见 `results/growth_board/report.html`。
 
-## 数据存储（DuckDB）
+## 数据存储（Parquet + DuckDB，schema v3）
 
 | 表 | 主键/粒度 | 说明 |
 |----|-----------|------|
-| `bars` | (trade_date, order_book_id) | 日频面板长表：open/high/low/close/volume/amount/turnover_rate/market_cap/bm（前复权口径） |
+| `bars`（Parquet 视图） | (trade_date, order_book_id) | 日频面板长表：open/high/low/close/volume/amount/turnover_rate/market_cap/bm（前复权口径）；按年分区 `data/parquet/bars/y=YYYY/*.parquet`，ZSTD 压缩，14,678,983 行约 324 MB |
 | `adjust_scale` | order_book_id | 复权归一化系数（增量更新用）：最新前复权价 = OHLC / scale |
 | `instruments` | order_book_id | 股票列表（含上市/退市日期与名称） |
 | `industry_history` | (order_book_id, start_date) | 申万行业分类历史（按 start_date 时点还原，无前视） |
@@ -171,9 +172,10 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 | `calendar` | trade_date | 交易日历 |
 | `meta` | key | schema_version、各表更新时间/行数/来源等（含 `financials_updated_at` / `financials_last_period`） |
 
-- 写入统一采用「staging 表 → 事务内 RENAME 换名」，失败回滚；增量追加在单事务内完成，历史行不重写；`financials` 增量按报告期整期替换（最近 4 个报告期 + 缺失期），单事务内完成。
+- **写入契约**：小表采用「staging 表 → 事务内 RENAME 换名」，失败回滚；`bars` 按受影响年份原子重写 Parquet 分区（先写临时目录校验列契约与行数，再 `os.replace` 换名），历史年份分区不动，DuckDB 中 `VIEW bars` 指向分区目录；`financials` 增量按报告期整期替换（最近 4 个报告期 + 缺失期），单事务内完成。
+- **受控迁移与校验**：`SCHEMA_VERSION=3`，指纹由表结构 + Parquet 列契约共同派生；v2 单文件库通过 `_migrate_v2_to_v3` 一次性导出分区并建视图，随后 `compact` 回收 DuckDB 空闲块（1723 MB → 24 MB）；`python -m src.storage validate` 校验 schema、列契约、分区完整性、主键去重、行数与日期边界一致性。
 - 财报抓取直连东方财富 `datacenter-web.eastmoney.com`（`RPT_LICO_FN_CPD`），每报告期约 20–30 页并发拉取；本地全量 67 期约 75 秒，日常增量 4 期约数秒；`financials` 只保留沪深 A 股前缀，按 `(order_book_id, report_date)` 去重。
-- 环境变量 `QUANT_DB_PATH` 可覆盖默认库路径，`DUCKDB_MEMORY_LIMIT` 可覆盖默认 3GB 内存上限。
+- 环境变量 `QUANT_DB_PATH` / `QUANT_PARQUET_DIR` 可覆盖 DuckDB 与 Parquet 路径，`DUCKDB_MEMORY_LIMIT` 可覆盖默认 3GB 内存上限。
 - 命令行：`python -m src.storage info` / `sql "..."` / `checkpoint` / `compact` / `migrate`。
 - **复权对账**：新浪前复权价以最新交易日为基准，增量更新用重叠日比较库内存储价与新抓取价得到 `scale`，库内历史 OHLC 保持基准口径不重写，读取时按 `OHLC / scale` 还原为最新前复权价。
 - 下载接口带指数退避重试（默认 4 次）、分块缓存（每块 20 只股票，可断点续传）；单只股票的不复权日线 / 前复权日线 / 市净率三路并发拉取，以摊薄云端网络 RTT；`DOWNLOAD_WORKERS` 控制外层股票并发（默认 8，云端 8；每只内部 3 路并行，总在途约 24 请求，避免上游限流）。
@@ -181,7 +183,7 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 ## GitHub Actions 与 Pages 部署
 
 - `.github/workflows/daily_research.yml`：**云端全自动主链路**。每交易日北京时间 17:30（`cron: 30 9 * * 1-5`）自动运行，也支持手动 `Run workflow`（可勾选 `full_rebuild` 或指定 `end_date`）。
-  - 缓存 `data/market.duckdb` + `data/cache`（保留最近 2 份，失败也保存缓存；缓存键含 `storage.py` 指纹，并以 `quant-data-Linux-` 前缀回退，使新增 `financials` 表等向后兼容变更可直接复用旧缓存）；首次全量直下到目标日期，此后每日仅增量更新；启动时自动清理遗留的 `factor_panel` / `factor_meta` 表以缩小缓存。
+  - 缓存 `data/parquet` + `data/market.duckdb` + `data/cache`（保留最近 2 份，失败也保存缓存；缓存键绑定 `schema_version`，以 `quant-data-Linux-s2-` 作一次性 v2→v3 迁移过渡回退，首个 s3 缓存生成后删除该回退）；恢复后执行受控迁移、`compact` 与 `validate`；首次全量直下到目标日期，此后每日仅增量重写当年 Parquet 分区；启动时自动清理遗留的 `factor_panel` / `factor_meta` 表。
   - 执行链路：`src.data_loader`（仅首次）→ `src.updater`（行情 + 财报增量）→ `main.py`（主策略 Walk-Forward 权重 + PIT 财务硬过滤回测）→ `run_growth.py`（成长池滚动权重回测）→ `make_trend_report.py` → `make_growth_report.py` → **择时提醒写入运行摘要** → `scripts/build_pages.py` → `upload-pages-artifact@v3` + `deploy-pages@v4`；`results/`（含 `trend_breakout_v2/`、`growth_board/`、两份 `wf_weights.csv`、分层结果与预测 JSON）另存构件 14 天。校验步骤会断言 `summary.json` 中 `financial_filter` 已启用且有通过率统计。
   - 失败即终止，`deploy` 不执行，线上 Pages 保留上一版；并发串行、最小权限（仅回写 `results/` 需要 `contents: write`）。
   - 研究完成后自动把更新后的 `results/` 提交回 `main`（`chore: daily research results YYYY-MM-DD`），保持仓库结果与线上 Pages 日期一致；避免后续 push `README.md` / 报告时轻量发布用仓库旧结果覆盖最新日期。
