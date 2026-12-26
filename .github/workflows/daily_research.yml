@@ -77,7 +77,6 @@ jobs:
         with:
           path: |
             data/market.duckdb
-            data/parquet
             data/cache
           key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
@@ -257,8 +256,8 @@ jobs:
         with:
           path: site
 
-      - name: 保存 DuckDB 与下载分块缓存（失败也保存）
-        if: always()
+      - name: 保存 Parquet + DuckDB 与下载分块缓存（失败也保存）
+        if: always() && hashFiles('data/cache/parquet/**/*.parquet') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
