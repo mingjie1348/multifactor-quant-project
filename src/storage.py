@@ -69,10 +69,10 @@ import pandas as pd
 import duckdb
 
 try:
-    from src.config import DB_PATH, DATA_DIR
+    from src.config import DB_PATH, DATA_DIR, CACHE_DIR
 except ImportError:  # 允许直接运行 python src/storage.py
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from src.config import DB_PATH, DATA_DIR
+    from src.config import DB_PATH, DATA_DIR, CACHE_DIR
 
 # ---------------------------------------------------------------------------
 # 常量
@@ -92,7 +92,7 @@ ID_COLS = ('trade_date', 'order_book_id')
 DATE_CHUNK = 250
 
 # Parquet 事实层（按年分区）
-PARQUET_DIR = os.environ.get('QUANT_PARQUET_DIR', os.path.join(DATA_DIR, 'parquet'))
+PARQUET_DIR = os.environ.get('QUANT_PARQUET_DIR', os.path.join(CACHE_DIR, 'parquet'))
 BARS_PARQUET_DIR = os.path.join(PARQUET_DIR, 'bars')
 BARS_GLOB = os.path.join(BARS_PARQUET_DIR, 'y=*', '*.parquet').replace(os.sep, '/')
 BARS_COLS = ID_COLS + BAR_FIELDS
