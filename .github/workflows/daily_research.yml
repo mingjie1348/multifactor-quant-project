@@ -10,7 +10,7 @@ name: 每日全自动研究 & Pages 发布
 # 5. 任何一步失败即终止，deploy 不会执行，线上 Pages 保留上一版结果；
 # 6. 仅在 GitHub 云端运行，不需要本地电脑开机。
 # 7. 缓存键绑定 schema_version 且禁止跨版本无限回退；恢复后立即执行受控迁移、紧凑化与结构校验。
-#    其中 s2 回退仅用于 v2->v3 一次性迁移过渡，首个 s3 缓存生成后应删除。
+#    首个 s3 缓存已生成，不再保留跨版本回退。
 # 8. 研究完成后将更新后的 results/ 回写到 main，确保仓库状态与线上 Pages 一致；
 #    否则后续任何 push（README/报告）触发的轻量发布都会用仓库旧结果覆盖线上最新日期。
 
@@ -81,7 +81,6 @@ jobs:
           key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
             quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-
-            quant-data-${{ runner.os }}-s2-
 
       - name: 校验存储结构（含 v2 到 v3 受控迁移）与紧凑化
         run: |
