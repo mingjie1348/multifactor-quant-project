@@ -148,6 +148,12 @@ jobs:
               if incomplete:
                   print(f'目标日 {target} 行情残缺（{n_target} 行 vs 前一日 {prev} {n_prev} 行），清理后重抓')
                   store.truncate_bars_after(str(pd.Timestamp(prev).date()))
+                  # 同时清理目标日残缺的增量下载缓存，避免重跑命中旧分块缓存
+                  import glob, shutil
+                  tag = pd.Timestamp(target).strftime('%Y%m%d')
+                  for d in glob.glob(os.path.join('data', 'cache', f'inc_*_{tag}')):
+                      shutil.rmtree(d, ignore_errors=True)
+                      print(f'清理残缺增量下载缓存 {d}')
           for tbl in ('factor_panel', 'calendar'):
               if not store.has_table(tbl, con):
                   continue
