@@ -175,9 +175,10 @@ python3 make_growth_report.py # 生成成长策略研报与 results/growth_predi
 - **写入契约**：所有业务数据以 Parquet 落盘，写入统一走「临时文件 → 校验列契约与行数 → `os.replace` 原子替换 → 重建 DuckDB 只读视图」，失败不会破坏旧数据；`bars` 按受影响年份重写分区，历史年份不动；`financials` 增量按报告期整期替换（最近 4 个报告期 + 缺失期），读旧 Parquet 合并后整体写回。
 - **直接读取 Parquet**：DuckDB 中 `bars` 与各业务表均为 `CREATE VIEW ... AS SELECT * FROM read_parquet(...)`，SQL 查询透明读取 Parquet；`load_financials` / `load_instruments` / `load_industry_history` / `get_adjust_scale` / `get_trading_dates` / `get_st_codes` 直接 `pd.read_parquet`；旧库（DuckDB 表形态）在 `init_schema` 时自动导出为 Parquet 并转为视图，随后 `compact` 将 DuckDB 收缩到约 1.3 MB。
 - **受控迁移与校验**：`SCHEMA_VERSION=3`，指纹由表结构 + Parquet 列契约共同派生；`python -m src.storage validate` 校验 schema、列契约、分区完整性、主键去重、行数与日期边界一致性，并检查各业务表是否为 Parquet 视图。
+- **提交清单与回滚（commit manifest）**：每次公共写入（`save_instruments` / `save_industry_history` / `save_financials` / `save_raw_panels` / `append_raw_panels` / `repair_raw_panels` / `truncate_bars_after` / `save_st_flags`）执行前，对受管 Parquet 文件建硬链接快照（写磁盘零拷贝，写入均走原子替换不会污染快照）并记录 `meta`；成功后在 `data/cache/parquet/_commits/manifest.jsonl` 追加一条提交记录——列出每个改动文件（`add` / `modify` / `delete`）的 before/after 大小与 sha256、`meta` 键级差异、父提交与 `state_after`，并更新 `_commits/HEAD`、`_commits/STATE` 指针。块内抛异常（如增量写到一半失败）会按快照自动把文件与 `meta` 恢复到提交前状态；`rollback --steps N` 撤销最近 N 次提交，`rollback --to <commit_id>` 回到指定提交完成后的状态（回滚本身也是一次提交，可再次回滚撤销）；快照只保留最近 `QUANT_COMMIT_KEEP`（默认 5）次提交，更早的提交只留历史记录、不可回滚。`_commits/` 不计入 Parquet 体积、仅随缓存目录保留。
 - 财报抓取直连东方财富 `datacenter-web.eastmoney.com`（`RPT_LICO_FN_CPD`），每报告期约 20–30 页并发拉取；本地全量 67 期约 75 秒，日常增量 4 期约数秒；`financials` 只保留沪深 A 股前缀，按 `(order_book_id, report_date)` 去重。
-- 环境变量 `QUANT_DB_PATH` / `QUANT_PARQUET_DIR` 可覆盖 DuckDB 与 Parquet 路径，`DUCKDB_MEMORY_LIMIT` 可覆盖默认 3GB 内存上限。
-- 命令行：`python -m src.storage info` / `sql "..."` / `checkpoint` / `compact` / `migrate`。
+- 环境变量 `QUANT_DB_PATH` / `QUANT_PARQUET_DIR` 可覆盖 DuckDB 与 Parquet 路径，`DUCKDB_MEMORY_LIMIT` 可覆盖默认 3GB 内存上限，`QUANT_COMMIT_KEEP` 可调整快照保留的提交数（默认 5）。
+- 命令行：`python -m src.storage info` / `sql "..."` / `checkpoint` / `compact` / `migrate` / `commits [--limit N]` / `rollback [--steps N | --to <commit_id>]`。
 - **复权对账**：新浪前复权价以最新交易日为基准，增量更新用重叠日比较库内存储价与新抓取价得到 `scale`，库内历史 OHLC 保持基准口径不重写，读取时按 `OHLC / scale` 还原为最新前复权价。
 - 下载接口带指数退避重试（默认 4 次）、分块缓存（每块 20 只股票，可断点续传）；单只股票的不复权日线 / 前复权日线 / 市净率三路并发拉取，以摊薄云端网络 RTT；`DOWNLOAD_WORKERS` 控制外层股票并发（默认 8，云端 8；每只内部 3 路并行，总在途约 24 请求，避免上游限流）。
 

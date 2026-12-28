@@ -16,7 +16,12 @@ Parquet + DuckDB 混合存储层（schema v3）
    ``load_*`` / ``get_*`` 读取方法直接 ``pd.read_parquet``。
 4. **原子更新**：Parquet 文件先写临时文件并校验行数/列契约，再以 ``os.replace`` 原子替换，
    写入失败不会破坏旧数据。
-5. **可追溯**：``meta.bars_updated_at`` 作为行情版本号，写入 ``meta`` 与因子元信息。
+5. **提交清单与回滚**：每次公共写方法（``save_*`` / ``append_*`` / ``repair_*`` /
+   ``truncate_bars_after``）执行前，对受管 Parquet 文件建硬链接快照并记录 meta；
+   成功后在 ``_commits/manifest.jsonl`` 追加一条提交记录（文件 before/after 的 size+sha256、
+   meta 变更、父提交），并更新 ``_commits/HEAD`` 与 ``STATE``。块内抛异常时按快照自动
+   恢复到提交前状态；``rollback`` 可撤销最近 N 次提交或回到指定提交（回滚本身也是一次提交）。
+6. **可追溯**：``meta.bars_updated_at`` 作为行情版本号，写入 ``meta`` 与因子元信息。
 
 表结构
 ------
@@ -52,10 +57,14 @@ Parquet + DuckDB 混合存储层（schema v3）
     python -m src.storage sql "SELECT ..."          # 执行只读 SQL 并打印结果
     python -m src.storage migrate                   # 从旧版 parquet 目录迁移（一次性）
     python -m src.storage checkpoint                # 合并 WAL / 校验 Parquet 分区
+    python -m src.storage commits                   # 查看提交清单（Parquet 写入历史）
+    python -m src.storage rollback --steps 1        # 回滚最近 1 次提交（或 --to <commit_id>）
 """
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import glob
 import os
 import shutil
@@ -115,6 +124,16 @@ BARS_VIEW_SQL = f"SELECT {BARS_SELECT} FROM read_parquet('{BARS_GLOB}')"
 TABLES_PARQUET_DIR = os.path.join(PARQUET_DIR, 'tables')
 PARQUET_TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
                   'st_flags', 'financials')
+
+# 提交清单（commit manifest）：记录每次 Parquet 写入改了哪些文件，保留旧文件快照支持回滚。
+# 位于 _commits/ 下：manifest.jsonl（只追加的提交日志）、HEAD/STATE 指针、
+# snapshots/<commit_id>/（写前硬链接快照，磁盘零拷贝，写入走原子替换不会污染快照）。
+COMMITS_DIR = os.path.join(PARQUET_DIR, '_commits')
+COMMITS_SNAPSHOT_DIR = os.path.join(COMMITS_DIR, 'snapshots')
+COMMITS_MANIFEST = os.path.join(COMMITS_DIR, 'manifest.jsonl')
+COMMITS_HEAD = os.path.join(COMMITS_DIR, 'HEAD')
+COMMITS_STATE = os.path.join(COMMITS_DIR, 'STATE')
+COMMIT_KEEP = max(1, int(os.environ.get('QUANT_COMMIT_KEEP', '5')))
 
 # DuckDB 原生表与视图
 TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
@@ -281,8 +300,12 @@ def _year_dirs() -> list[int]:
 def _parquet_dir_size() -> int:
     if not os.path.isdir(PARQUET_DIR):
         return 0
-    return sum(os.path.getsize(os.path.join(r, f))
-               for r, _, fs in os.walk(PARQUET_DIR) for f in fs)
+    total = 0
+    for root, dirs, files in os.walk(PARQUET_DIR):
+        # 跳过 _commits（快照为硬链接，不重复计入体积）与 .tmp/.staging 等临时目录
+        dirs[:] = [d for d in dirs if not d.startswith(('_', '.'))]
+        total += sum(os.path.getsize(os.path.join(root, f)) for f in files)
+    return total
 
 
 def _replace_bars_dir(staging_dir: str):
@@ -329,6 +352,40 @@ def _version_str() -> str:
     return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')
 
 
+def _tracked_commit(op: str | None = None):
+    """装饰 DataStore 的写方法：把整段写入包成一次可回滚提交。
+
+    进入时对受管 Parquet 文件建硬链接快照、记录 meta；正常返回后写入提交清单；
+    块内抛异常时按快照自动恢复到提交前状态，再把异常抛给调用方。
+    """
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(self, *args, **kwargs):
+            if getattr(self, '_in_commit', False):
+                return fn(self, *args, **kwargs)
+            with self._commit(op or fn.__name__):
+                return fn(self, *args, **kwargs)
+        return wrapper
+    return deco
+
+
+def _read_commits() -> list[dict]:
+    """读取提交清单全部记录（按时间顺序；损坏行跳过）。"""
+    if not os.path.exists(COMMITS_MANIFEST):
+        return []
+    out = []
+    with open(COMMITS_MANIFEST, encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                out.append(json.loads(line))
+            except (ValueError, TypeError):
+                continue
+    return out
+
+
 class DataStore:
     """DuckDB 存储门面：负责 schema 管理、面板级读写与元信息维护。"""
 
@@ -339,6 +396,7 @@ class DataStore:
         self._st_table_checked = False
         self._st_cache: dict = {}
         self._st_map = None
+        self._in_commit = False
 
     # ------------------------------------------------------------------
     # 连接与 schema
@@ -706,6 +764,327 @@ class DataStore:
         return dict(con.execute('SELECT key, value FROM meta').fetchall())
 
     # ------------------------------------------------------------------
+    # 提交清单与回滚（commit manifest + 文件级硬链接快照）
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _tracked_files() -> dict:
+        """扫描受提交管理的 Parquet 文件：{相对 PARQUET_DIR 路径: (size, mtime_ns)}。"""
+        out = {}
+        if os.path.isdir(BARS_PARQUET_DIR):
+            for y in sorted(os.listdir(BARS_PARQUET_DIR)):
+                d = os.path.join(BARS_PARQUET_DIR, y)
+                if not (y.startswith('y=') and os.path.isdir(d)):
+                    continue
+                for f in sorted(os.listdir(d)):
+                    if f.endswith('.parquet'):
+                        st = os.stat(os.path.join(d, f))
+                        out[f'bars/{y}/{f}'] = (st.st_size, st.st_mtime_ns)
+        if os.path.isdir(TABLES_PARQUET_DIR):
+            for f in sorted(os.listdir(TABLES_PARQUET_DIR)):
+                if f.endswith('.parquet'):
+                    st = os.stat(os.path.join(TABLES_PARQUET_DIR, f))
+                    out[f'tables/{f}'] = (st.st_size, st.st_mtime_ns)
+        return out
+
+    @staticmethod
+    def _live_path(rel: str) -> str:
+        """相对 PARQUET_DIR 的路径 → 绝对路径。"""
+        return os.path.join(PARQUET_DIR, *rel.split('/'))
+
+    @staticmethod
+    def _sha256(path: str) -> str:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                h.update(chunk)
+        return h.hexdigest()
+
+    @classmethod
+    def _file_info(cls, path: str) -> dict:
+        return {'size': os.path.getsize(path), 'sha256': cls._sha256(path)}
+
+    def _snapshot_files(self, cid: str, files: dict) -> str:
+        """为当前受管文件建立写前快照（优先硬链接，零拷贝）。
+
+        所有写入都走「临时文件 + os.replace」，不会原地修改 inode，因此硬链接快照安全。
+        """
+        snap = os.path.join(COMMITS_SNAPSHOT_DIR, cid)
+        if os.path.exists(snap):
+            shutil.rmtree(snap)
+        os.makedirs(snap, exist_ok=True)
+        for rel in files:
+            src = self._live_path(rel)
+            dst = os.path.join(snap, *rel.split('/'))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+        return snap
+
+    @staticmethod
+    def _write_pointer(path: str, value: str):
+        tmp = f'{path}.tmp{os.getpid()}'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(str(value))
+        os.replace(tmp, path)
+
+    @staticmethod
+    def _read_pointer(path: str) -> str | None:
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding='utf-8') as f:
+            return f.read().strip() or None
+
+    @staticmethod
+    def _prune_commits():
+        """只保留最近 COMMIT_KEEP 次提交的快照目录。"""
+        if not os.path.isdir(COMMITS_SNAPSHOT_DIR):
+            return
+        dirs = sorted(os.listdir(COMMITS_SNAPSHOT_DIR))
+        keep = set(dirs[-COMMIT_KEEP:])
+        for d in dirs:
+            if d not in keep:
+                shutil.rmtree(os.path.join(COMMITS_SNAPSHOT_DIR, d), ignore_errors=True)
+
+    @staticmethod
+    def _restore_file(src: str, dst: str):
+        """把快照文件原子恢复到目标路径（拷贝而非移动，快照可重复使用）。"""
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        tmp = f'{dst}.restore{os.getpid()}'
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+
+    @staticmethod
+    def _cleanup_empty_bar_dirs():
+        if not os.path.isdir(BARS_PARQUET_DIR):
+            return
+        for d in os.listdir(BARS_PARQUET_DIR):
+            p = os.path.join(BARS_PARQUET_DIR, d)
+            if d.startswith('y=') and os.path.isdir(p) and not os.listdir(p):
+                try:
+                    os.rmdir(p)
+                except OSError:
+                    pass
+
+    def _apply_meta_values(self, kv: dict):
+        """按 {key: value} 写回 meta；value 为 None 表示删除该键。"""
+        con = self.connect()
+        for k, v in kv.items():
+            if v is None:
+                if self.has_table('meta', con):
+                    con.execute('DELETE FROM meta WHERE key = ?', [str(k)])
+            else:
+                self._set_meta(con, {k: v})
+
+    def _refresh_views(self):
+        """文件恢复后重建视图（文件缺失的业务表视图会被移除）。"""
+        con = self.connect()
+        self._ensure_bars_view(con)
+        for t in PARQUET_TABLES:
+            if os.path.exists(_table_parquet_path(t)):
+                self._refresh_table_view(con, t)
+            elif self._is_view(con, t):
+                con.execute(f'DROP VIEW {t}')
+
+    @contextlib.contextmanager
+    def _commit(self, op: str):
+        """把块内的 Parquet 写入与 meta 变更包成一次提交（异常时自动撤销）。"""
+        if self._in_commit:
+            yield None
+            return
+        self._in_commit = True
+        ctx = None
+        try:
+            ctx = self._begin_commit(op)
+            yield ctx
+        except BaseException:
+            if ctx is not None:
+                self._abort_commit(ctx)
+            raise
+        else:
+            self._finish_commit(ctx)
+        finally:
+            self._in_commit = False
+
+    def _begin_commit(self, op: str) -> dict:
+        os.makedirs(COMMITS_SNAPSHOT_DIR, exist_ok=True)
+        cid = datetime.datetime.now().strftime('%Y%m%dT%H%M%S%f')
+        files = self._tracked_files()
+        snap = self._snapshot_files(cid, files)
+        return {'id': cid, 'op': op, 'parent': self._read_pointer(COMMITS_HEAD),
+                'snap': snap, 'files': files, 'meta': self.get_meta(),
+                'state_after': None}
+
+    def _finish_commit(self, ctx: dict) -> dict | None:
+        """比对写前/写后状态，生成提交记录并更新 HEAD/STATE。无变化时不留痕。"""
+        after = self._tracked_files()
+        before = ctx['files']
+        snap = ctx['snap']
+        entries = []
+        for rel in sorted(set(before) | set(after)):
+            b, a = before.get(rel), after.get(rel)
+            b_path = os.path.join(snap, *rel.split('/'))
+            a_path = self._live_path(rel)
+            if b is None:
+                entries.append({'path': rel, 'action': 'add', 'before': None,
+                                'after': self._file_info(a_path)})
+            elif a is None:
+                entries.append({'path': rel, 'action': 'delete',
+                                'before': self._file_info(b_path), 'after': None})
+            elif b != a:
+                if self._sha256(b_path) == self._sha256(a_path):
+                    # 重写但内容完全一致：不算变更
+                    try:
+                        os.remove(b_path)
+                    except OSError:
+                        pass
+                    continue
+                entries.append({'path': rel, 'action': 'modify',
+                                'before': self._file_info(b_path),
+                                'after': self._file_info(a_path)})
+        meta_before, meta_after = ctx['meta'], self.get_meta()
+        meta_diff = {}
+        for k in sorted(set(meta_before) | set(meta_after)):
+            vb, va = meta_before.get(k), meta_after.get(k)
+            if vb != va:
+                meta_diff[k] = {'before': vb, 'after': va}
+        if not entries and not meta_diff:
+            shutil.rmtree(snap, ignore_errors=True)
+            return None
+        # 快照只保留需要恢复的旧文件（其余硬链接直接删掉）
+        keep = {e['path'] for e in entries if e['before'] is not None}
+        for rel in before:
+            if rel not in keep:
+                p = os.path.join(snap, *rel.split('/'))
+                if os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+        rec = {
+            'type': 'commit', 'id': ctx['id'], 'parent': ctx['parent'],
+            'ts': _now_str(), 'op': ctx['op'], 'status': 'committed',
+            'files': entries, 'meta': meta_diff,
+            'state_after': ctx['state_after'] or ctx['id'],
+        }
+        with open(COMMITS_MANIFEST, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+        self._write_pointer(COMMITS_HEAD, rec['id'])
+        self._write_pointer(COMMITS_STATE, rec['state_after'])
+        self._prune_commits()
+        return rec
+
+    def _abort_commit(self, ctx: dict):
+        """写入过程抛错时，把受管文件与 meta 恢复到提交前状态。"""
+        try:
+            current = self._tracked_files()
+            snap = ctx['snap']
+            for rel, info in ctx['files'].items():
+                if current.get(rel) == info:
+                    continue
+                self._restore_file(os.path.join(snap, *rel.split('/')),
+                                   self._live_path(rel))
+            for rel in current:
+                if rel not in ctx['files']:
+                    try:
+                        os.remove(self._live_path(rel))
+                    except OSError:
+                        pass
+            self._cleanup_empty_bar_dirs()
+            self._apply_meta_values(ctx['meta'])
+            self._refresh_views()
+            print(f'  [commit] {ctx["op"]} 失败，已按提交前快照恢复（{ctx["id"]}）', flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f'  [commit] {ctx["id"]} 自动恢复失败：{e}', flush=True)
+        finally:
+            shutil.rmtree(ctx['snap'], ignore_errors=True)
+
+    def commits(self, limit: int | None = None) -> list[dict]:
+        """返回提交清单记录（按时间升序；limit 取最近 N 条）。"""
+        recs = _read_commits()
+        return recs[-int(limit):] if limit else recs
+
+    def commit_status(self) -> dict:
+        """当前提交指针：HEAD（清单末尾）、STATE（数据实际对应的提交状态）、提交总数。"""
+        recs = _read_commits()
+        return {'head': self._read_pointer(COMMITS_HEAD),
+                'state': self._read_pointer(COMMITS_STATE),
+                'count': len(recs),
+                'keep': COMMIT_KEEP}
+
+    def rollback(self, steps: int = 1, to: str | None = None, verbose: bool = True) -> dict:
+        """回滚提交：``steps`` 撤销最近 N 次提交，``to`` 回到指定提交完成后的状态。
+
+        回滚本身也会记为一次新提交（op='rollback'），因此可以再次回滚把它撤销。
+        仅能撤销仍在保留窗口（``COMMIT_KEEP``）内、快照未清理的提交。
+        """
+        recs = _read_commits()
+        by_id = {r['id']: r for r in recs}
+        head = self._read_pointer(COMMITS_HEAD)
+        if not head:
+            raise RuntimeError('没有可回滚的提交记录')
+        chain = []
+        cur = head
+        while cur is not None:
+            if cur not in by_id:
+                raise RuntimeError(f'提交链断裂：manifest 中找不到 {cur}')
+            chain.append(by_id[cur])
+            cur = by_id[cur].get('parent')
+        if to is not None:
+            to = str(to).strip()
+            if to not in {r['id'] for r in chain}:
+                raise RuntimeError(f'提交 {to} 不在当前提交链上（可用 `commits` 查看）')
+            if to == head:
+                raise RuntimeError(f'当前已处于提交 {to} 的状态，无需回滚')
+            idx = next(i for i, r in enumerate(chain) if r['id'] == to)
+            undo = chain[:idx]
+            target_state = by_id[to]['state_after']
+            label = f'rollback(to={to})'
+        else:
+            steps = int(steps)
+            if steps < 1 or steps > len(chain):
+                raise RuntimeError(f'可回滚的提交数不足：请求 {steps} 次，当前链上仅 {len(chain)} 次')
+            undo = chain[:steps]
+            parent = undo[-1].get('parent')
+            target_state = by_id[parent]['state_after'] if parent else 'baseline'
+            label = f'rollback(steps={steps})'
+        missing = [r['id'] for r in undo
+                   if not os.path.isdir(os.path.join(COMMITS_SNAPSHOT_DIR, r['id']))]
+        if missing:
+            raise RuntimeError(
+                f'快照已清理（仅保留最近 {COMMIT_KEEP} 次提交），无法撤销：{", ".join(missing)}')
+        commit_id = None
+        with self._commit(label) as ctx:
+            if ctx is not None:
+                ctx['state_after'] = target_state
+                commit_id = ctx['id']
+            # undo 按「新→旧」排列：先撤销最新提交，再逐个往前
+            for rec in undo:
+                snap = os.path.join(COMMITS_SNAPSHOT_DIR, rec['id'])
+                for ent in rec['files']:
+                    dst = self._live_path(ent['path'])
+                    if ent['before'] is not None:
+                        self._restore_file(os.path.join(snap, *ent['path'].split('/')), dst)
+                    elif os.path.exists(dst):
+                        os.remove(dst)
+                self._apply_meta_values({k: v['before'] for k, v in rec['meta'].items()})
+            self._cleanup_empty_bar_dirs()
+            self._refresh_views()
+        result = {'commit': commit_id, 'undone': [r['id'] for r in undo],
+                  'state': target_state, 'warnings': []}
+        try:
+            self.validate(verbose=False)
+        except Exception as e:  # noqa: BLE001
+            result['warnings'].append(str(e))
+        if verbose:
+            print(f'已回滚 {len(undo)} 次提交 → 数据状态 {target_state}'
+                  + (f'（回滚提交 {commit_id}）' if commit_id else '（无实际变更）'))
+            for w in result['warnings']:
+                print(f'  [警告] 回滚后校验未通过：{w}')
+        return result
+
+    # ------------------------------------------------------------------
     # 表替换（staging + 事务内换名）
     # ------------------------------------------------------------------
     def _new_staging(self, con, table: str, like: bool = True) -> str:
@@ -744,6 +1123,7 @@ class DataStore:
     # ------------------------------------------------------------------
     # 维度表：instruments / industry_history
     # ------------------------------------------------------------------
+    @_tracked_commit('save_instruments')
     def save_instruments(self, df: pd.DataFrame):
         """写入股票列表（整体替换）。"""
         con = self.connect()
@@ -785,6 +1165,7 @@ class DataStore:
         return df[['order_book_id', 'code_name', 'exchange', 'board',
                    'listed_date', 'delisted_date', 'status']]
 
+    @_tracked_commit('save_industry_history')
     def save_industry_history(self, df: pd.DataFrame):
         """写入申万行业分类历史（整体替换，按 order_book_id + start_date 去重）。"""
         con = self.connect()
@@ -826,6 +1207,7 @@ class DataStore:
     # ------------------------------------------------------------------
     # 财务质量数据：financials（按财报公告日 point-in-time 生效）
     # ------------------------------------------------------------------
+    @_tracked_commit('save_financials')
     def save_financials(self, df: pd.DataFrame, replace_all: bool = False) -> int:
         """写入/刷新财报财务数据。
 
@@ -1038,6 +1420,7 @@ class DataStore:
                 con.unregister('_patch')
         return len(new_rows_df) if has_new else 0
 
+    @_tracked_commit('truncate_bars_after')
     def truncate_bars_after(self, target_date) -> int:
         """删除 bars 中晚于 target_date 的残缺行（原始 SQL DELETE 的 Parquet 等价实现）。"""
         con = self.connect()
@@ -1057,6 +1440,7 @@ class DataStore:
             print(f'清理 bars Parquet 分区中晚于 {d} 的残缺行 {n} 条', flush=True)
         return n
 
+    @_tracked_commit('save_raw_panels')
     def save_raw_panels(self, panels: dict, source: str = 'akshare',
                         start_date: str | None = None, end_date: str | None = None,
                         verbose: bool = True) -> dict:
@@ -1304,6 +1688,7 @@ class DataStore:
                 mats[name] = np.full((n_d, n_c), np.nan, dtype=np.float32)
         return mats
 
+    @_tracked_commit('append_raw_panels')
     def append_raw_panels(self, panels: dict, replace_panels: dict | None = None,
                           scales: dict | None = None, source: str = 'akshare(增量)',
                           verbose: bool = True) -> dict:
@@ -1419,6 +1804,7 @@ class DataStore:
                   f'（其中整体替换股票 {len(rep_codes)} 只），版本 {version}', flush=True)
         return res
 
+    @_tracked_commit('repair_raw_panels')
     def repair_raw_panels(self, new_panels=None, replace_panels=None, scales=None,
                           source='akshare(修补)', verbose=True):
         """
@@ -1883,6 +2269,7 @@ class DataStore:
     # ------------------------------------------------------------------
     # 可选：历史 ST 标记
     # ------------------------------------------------------------------
+    @_tracked_commit('save_st_flags')
     def save_st_flags(self, st_wide: pd.DataFrame):
         """写入历史 ST 标记宽表（index=日期, columns=股票代码, 值>0 表示 ST），仅存 ST 记录。"""
         con = self.connect()
@@ -2052,6 +2439,7 @@ class DataStore:
             'parquet_years': _year_dirs(),
             'tables': pd.DataFrame(tables),
             'meta': self.get_meta(),
+            'commits': self.commit_status(),
             'factors': self.load_factor_meta() if self.has_table('factor_meta', con) else pd.DataFrame(),
         }
 
@@ -2293,6 +2681,10 @@ def _print_info(store: DataStore):
     print('\n元信息：')
     for k, v in info['meta'].items():
         print(f'  {k:<24} {v}')
+    cs = info.get('commits') or {}
+    if cs.get('count'):
+        print(f"\n提交清单：共 {cs['count']} 次（保留最近 {cs['keep']} 次快照）"
+              f"  当前数据状态 STATE={cs.get('state')}  HEAD={cs.get('head')}")
     if len(info['factors']):
         print('\n因子：')
         print(info['factors'].drop(columns=['source_version']).to_string(index=False))
@@ -2314,6 +2706,11 @@ def main(argv=None):
     sub.add_parser('checkpoint', help='合并 WAL 并校验 Parquet 分区')
     sub.add_parser('validate', help='校验存储结构、索引与元信息一致性')
     sub.add_parser('compact', help='重写数据库回收空闲块（缩小文件体积）')
+    p_commits = sub.add_parser('commits', help='查看提交清单（Parquet 写入历史）')
+    p_commits.add_argument('--limit', type=int, default=10)
+    p_rb = sub.add_parser('rollback', help='回滚提交，把数据恢复到提交前状态')
+    p_rb.add_argument('--steps', type=int, default=1, help='撤销最近 N 次提交（默认 1）')
+    p_rb.add_argument('--to', default=None, help='回到指定提交完成后的状态')
 
     args = parser.parse_args(argv)
     if args.cmd is None:
@@ -2352,6 +2749,22 @@ def main(argv=None):
             print(f"checkpoint 完成：DuckDB + {len(_year_dirs())} 个 Parquet 年分区校验通过")
         elif args.cmd == 'validate':
             store.validate()
+        elif args.cmd == 'commits':
+            st = store.commit_status()
+            print(f"提交清单：共 {st['count']} 次（保留最近 {st['keep']} 次快照）"
+                  f"  STATE={st['state']}  HEAD={st['head']}")
+            for r in store.commits(limit=args.limit):
+                fs = ', '.join(f"{e['path']}({e['action']})" for e in r['files'])
+                if len(fs) > 96:
+                    fs = fs[:93] + '...'
+                mk = ', '.join(r['meta']) if r['meta'] else ''
+                print(f"  {r['id']}  {r['ts']}  {r['op']:<22} state={r['state_after']}")
+                if fs:
+                    print(f"      files[{len(r['files'])}]: {fs}")
+                if mk:
+                    print(f"      meta: {mk}")
+        elif args.cmd == 'rollback':
+            store.rollback(steps=args.steps, to=args.to)
     finally:
         store.close()
     return 0
