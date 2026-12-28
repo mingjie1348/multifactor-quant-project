@@ -15,8 +15,6 @@ name: 每日全自动研究 & Pages 发布
 #    否则后续任何 push（README/报告）触发的轻量发布都会用仓库旧结果覆盖线上最新日期。
 
 on:
-  schedule:
-    - cron: "30 9 * * 1-5"   # 09:30 UTC = 北京 17:30（周一至周五，A股收盘后）
   workflow_dispatch:
     inputs:
       full_rebuild:
@@ -41,6 +39,7 @@ concurrency:
 env:
   TZ: Asia/Shanghai
   DOWNLOAD_WORKERS: "8"
+  QUANT_COMMIT_KEEP: "2"
 
 jobs:
   research:
@@ -76,7 +75,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            data/market.duckdb
+            data/market.duckdb*
             data/cache
           key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
@@ -167,6 +166,7 @@ jobs:
           PY
           fi
           python -m src.updater --end-date "$TARGET_DATE"
+          python -c "from src.data_loader import prune_download_cache; r = prune_download_cache(keep_inc=3); print('清理下载分块缓存:', r['removed'])"
           python -m src.storage checkpoint
           python -m src.storage info
 
@@ -274,13 +274,18 @@ jobs:
         with:
           path: site
 
+      - name: 落盘 DuckDB WAL（确保缓存包含最新 meta）
+        if: always() && hashFiles('data/market.duckdb') != ''
+        continue-on-error: true
+        run: python -m src.storage checkpoint
+
       - name: 保存 Parquet + DuckDB 与下载分块缓存（失败也保存）
         if: always() && hashFiles('data/cache/parquet/**/*.parquet') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
-            data/market.duckdb
+            data/market.duckdb*
             data/cache
           key: ${{ steps.cache-data.outputs.cache-primary-key }}
 

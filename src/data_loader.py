@@ -19,6 +19,8 @@
 
 import os
 import sys
+import glob
+import shutil
 import time
 import json
 import random
@@ -1393,6 +1395,27 @@ def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=
         return info
     finally:
         store.close()
+
+
+def prune_download_cache(keep_inc: int = 3, drop_full: bool = True) -> dict:
+    """清理下载分块缓存：``inc_*`` 仅保留最近 keep_inc 个目录；全量分块目录在成功后删除。
+
+    分块缓存只是断点续传用的中间产物，数据已入库后不再需要；保留最近若干个增量目录
+    用于当天失败重跑，避免云端 Actions 缓存被历史分块持续放大。
+    """
+    removed = []
+    incs = sorted(d for d in glob.glob(os.path.join(CACHE_DIR, 'inc_*')) if os.path.isdir(d))
+    keep = set(incs[-keep_inc:]) if keep_inc > 0 else set()
+    for d in incs:
+        if d not in keep:
+            shutil.rmtree(d, ignore_errors=True)
+            removed.append(os.path.basename(d))
+    if drop_full:
+        for d in sorted(glob.glob(os.path.join(CACHE_DIR, '[0-9]*_[0-9]*'))):
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
+                removed.append(os.path.basename(d))
+    return {'removed': removed, 'kept_inc': [os.path.basename(d) for d in incs if d in keep]}
 
 
 if __name__ == '__main__':
