@@ -129,21 +129,33 @@ jobs:
             python -m src.data_loader --end-date "$TARGET_DATE"
           else
             echo "复用缓存数据库：执行增量更新"
-            # 清理缓存库中晚于目标日的残缺行（例如盘中手动触发下载到的半日行情）
+            # 清理缓存库中晚于目标日的残缺行；若目标日自身只入库了部分股票（上游日线尚未发布完整），
+            # 则一并删除目标日行情，让 updater 按 last_date 回退后重抓完整日线
             python - <<'PY'
           import os
+          import pandas as pd
           from src.storage import get_store
           target = os.environ['TARGET_DATE']
           store = get_store()
           con = store.connect()
           store.truncate_bars_after(target)
+          n_target = con.execute('SELECT count(*) FROM bars WHERE trade_date = CAST(? AS DATE)', [target]).fetchone()[0]
+          prev = con.execute('SELECT max(trade_date) FROM bars WHERE trade_date < CAST(? AS DATE)', [target]).fetchone()[0]
+          incomplete = False
+          if prev is not None:
+              n_prev = con.execute('SELECT count(*) FROM bars WHERE trade_date = ?', [prev]).fetchone()[0]
+              incomplete = bool(n_prev and n_target < n_prev * 0.6)
+              if incomplete:
+                  print(f'目标日 {target} 行情残缺（{n_target} 行 vs 前一日 {prev} {n_prev} 行），清理后重抓')
+                  store.truncate_bars_after(str(pd.Timestamp(prev).date()))
           for tbl in ('factor_panel', 'calendar'):
               if not store.has_table(tbl, con):
                   continue
-              n = con.execute(f'SELECT count(*) FROM {tbl} WHERE trade_date > CAST(? AS DATE)', [target]).fetchone()[0]
+              op = '>=' if incomplete else '>'
+              n = con.execute(f'SELECT count(*) FROM {tbl} WHERE trade_date {op} CAST(? AS DATE)', [target]).fetchone()[0]
               if n:
-                  con.execute(f'DELETE FROM {tbl} WHERE trade_date > CAST(? AS DATE)', [target])
-                  print(f'清理 {tbl} 中晚于 {target} 的残缺行 {n} 条')
+                  con.execute(f'DELETE FROM {tbl} WHERE trade_date {op} CAST(? AS DATE)', [target])
+                  print(f'清理 {tbl} 中 {op} {target} 的残缺行 {n} 条')
           store.close()
           PY
           fi
