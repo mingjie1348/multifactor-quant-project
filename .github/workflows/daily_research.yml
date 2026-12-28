@@ -154,7 +154,8 @@ jobs:
                   for d in glob.glob(os.path.join('data', 'cache', f'inc_*_{tag}')):
                       shutil.rmtree(d, ignore_errors=True)
                       print(f'清理残缺增量下载缓存 {d}')
-          for tbl in ('factor_panel', 'calendar'):
+          # calendar 已改为只读 Parquet 视图，不支持 DELETE，这里跳过
+          for tbl in ('factor_panel',):
               if not store.has_table(tbl, con):
                   continue
               op = '>=' if incomplete else '>'
