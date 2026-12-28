@@ -3,34 +3,36 @@ Parquet + DuckDB 混合存储层（schema v3）
 
 设计目标
 --------
-1. **大事实表用 Parquet**：``bars``（约 1470 万行）以 ZSTD 压缩、按年分区的
-   Parquet 文件存放在 ``data/parquet/bars/y=YYYY/*.parquet``（可用环境变量
-   QUANT_PARQUET_DIR 覆盖），体积约为单文件 DuckDB 的 1/5，云端缓存与分区裁剪更高效。
-2. **小维度/元数据用 DuckDB**：``instruments`` / ``industry_history`` / ``calendar`` /
-   ``adjust_scale`` / ``financials`` / ``st_flags`` / ``meta`` 等小表保留在
-   ``data/market.duckdb``（可用 QUANT_DB_PATH 覆盖），保留主键、事务与受控迁移能力。
-3. **统一查询接口**：DuckDB 中建立 ``VIEW bars`` 指向 Parquet 分区，
-   对上层提供与原来完全一致的 ``load_raw_panels`` / ``SELECT ... FROM bars`` 接口。
-4. **原子更新**：小表采用 staging + 事务内换名；Parquet 分区先写临时目录校验，
-   再以 ``os.replace`` 原子替换，写入失败不会破坏旧分区。
-5. **可追溯**：``meta.bars_updated_at`` 作为行情版本号写入 ``factor_meta.source_version``，
-   当行情更新后，旧因子会被自动判定为过期并在下次运行时重算。
+1. **所有业务数据统一用 Parquet**：
+   - ``bars``（约 1470 万行）以 ZSTD 压缩、按年分区的 Parquet 存放在
+     ``data/parquet/bars/y=YYYY/*.parquet``；
+   - 其余业务表（``instruments`` / ``industry_history`` / ``calendar`` / ``adjust_scale`` /
+     ``financials`` / ``st_flags``）同样以 Parquet 存放在 ``data/parquet/tables/<表名>.parquet``。
+   以上目录可用环境变量 QUANT_PARQUET_DIR 覆盖，体积远小于单文件 DuckDB，云端缓存与分区裁剪更高效。
+2. **DuckDB 只做元数据与查询层**：``data/market.duckdb``（可用 QUANT_DB_PATH 覆盖）仅保留
+   ``meta`` 键值表与指向 Parquet 的只读视图，作为统一 SQL 查询入口；业务数据不再落 DuckDB 表。
+3. **统一查询接口**：DuckDB 中为 bars 与各业务表建立 ``VIEW`` 指向对应 Parquet，
+   对上层提供与原来完全一致的 ``SELECT ... FROM <表>`` 与 ``load_*`` 接口；
+   ``load_*`` / ``get_*`` 读取方法直接 ``pd.read_parquet``。
+4. **原子更新**：Parquet 文件先写临时文件并校验行数/列契约，再以 ``os.replace`` 原子替换，
+   写入失败不会破坏旧数据。
+5. **可追溯**：``meta.bars_updated_at`` 作为行情版本号，写入 ``meta`` 与因子元信息。
 
 表结构
 ------
 ::
 
     Parquet: bars(trade_date, order_book_id, open, high, low, close, volume, amount,
-                  turnover_rate, market_cap, bm)  -- FLOAT；仅保留至少一个字段非空的行
-    DuckDB:  instruments(order_book_id PK, code_name, exchange, board, listed_date, delisted_date, status)
-    DuckDB:  industry_history(order_book_id, start_date, industry_code, industry)
-    DuckDB:  calendar(trade_date)
-    DuckDB:  adjust_scale(order_book_id PK, scale, updated_at) -- 复权归一化系数
-    DuckDB:  factor_panel(trade_date, order_book_id, <每个因子一列 DOUBLE>) -- 派生表
-    DuckDB:  factor_meta(factor PK, is_negative, data_deps, params, n_rows, source_version, updated_at)
-    DuckDB:  st_flags(trade_date, order_book_id)
-    DuckDB:  financials(order_book_id, report_date, notice_date, roe, net_profit,
+                  turnover_rate, market_cap, bm)  -- FLOAT；按年分区；仅保留至少一个字段非空的行
+    Parquet: instruments(order_book_id, code_name, exchange, board, listed_date, delisted_date, status)
+    Parquet: industry_history(order_book_id, start_date, industry_code, industry)
+    Parquet: calendar(trade_date)
+    Parquet: adjust_scale(order_book_id, scale, updated_at) -- 复权归一化系数
+    Parquet: st_flags(trade_date, order_book_id)
+    Parquet: financials(order_book_id, report_date, notice_date, roe, net_profit,
                         deduct_net_profit, operate_cashflow, eps, revenue, update_date, source)
+    DuckDB:  factor_panel(trade_date, order_book_id, <每个因子一列 DOUBLE>) -- 遗留派生表（已废弃）
+    DuckDB:  factor_meta(factor PK, is_negative, data_deps, params, n_rows, source_version, updated_at)
     DuckDB:  meta(key PK, value)
 
 增量更新
@@ -109,10 +111,26 @@ PARQUET_COMPRESSION = 'ZSTD'
 PARQUET_ROW_GROUP = 200000
 BARS_VIEW_SQL = f"SELECT {BARS_SELECT} FROM read_parquet('{BARS_GLOB}')"
 
+# 业务小表统一落 Parquet：data/parquet/tables/<表名>.parquet，DuckDB 仅保留视图直接读取
+TABLES_PARQUET_DIR = os.path.join(PARQUET_DIR, 'tables')
+PARQUET_TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
+                  'st_flags', 'financials')
+
 # DuckDB 原生表与视图
 TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
           'factor_panel', 'factor_meta', 'st_flags', 'financials', 'meta')
 VIEWS = ('bars',)
+
+
+def _table_parquet_path(table: str) -> str:
+    """业务表 Parquet 文件路径。"""
+    return os.path.join(TABLES_PARQUET_DIR, f'{table}.parquet')
+
+
+def _table_read_sql(table: str) -> str:
+    """从 Parquet 直接读取某业务表的 SQL（带 catalog 类型转换）。"""
+    p = _table_parquet_path(table).replace(os.sep, '/')
+    return f"SELECT * FROM read_parquet('{p}')"
 
 # 受复权归一化系数影响的字段（load_raw_panels 读取时除以 adjust_scale.scale）
 ADJUSTED_FIELDS = ('open', 'high', 'low', 'close')
@@ -320,6 +338,7 @@ class DataStore:
         self._con = None
         self._st_table_checked = False
         self._st_cache: dict = {}
+        self._st_map = None
 
     # ------------------------------------------------------------------
     # 连接与 schema
@@ -331,6 +350,130 @@ class DataStore:
         else:
             cols = ', '.join(f'CAST(NULL AS {t}) AS {c}' for c, t in BARS_EXPECTED_COLS)
             con.execute(f'CREATE OR REPLACE VIEW bars AS SELECT {cols} WHERE FALSE')
+
+    # ------------------------------------------------------------------
+    # 业务表 Parquet 化（data/parquet/tables/*.parquet + DuckDB 只读视图）
+    # ------------------------------------------------------------------
+    def _is_ddb_table(self, con, table: str) -> bool:
+        return bool(con.execute(
+            'SELECT count(*) FROM duckdb_tables() WHERE table_name = ?', [table]).fetchone()[0])
+
+    def _is_view(self, con, table: str) -> bool:
+        return bool(con.execute(
+            'SELECT count(*) FROM duckdb_views() WHERE view_name = ? AND NOT internal',
+            [table]).fetchone()[0])
+
+    def _refresh_table_view(self, con, table: str):
+        """用 Parquet 文件重建业务表的只读视图（同名 DuckDB 表会被移除）。"""
+        if not os.path.exists(_table_parquet_path(table)):
+            return
+        if self._is_ddb_table(con, table):
+            con.execute(f'DROP TABLE {table}')
+        elif self._is_view(con, table):
+            con.execute(f'DROP VIEW {table}')
+        con.execute(f'CREATE VIEW {table} AS {_table_read_sql(table)}')
+
+    def _export_table_to_parquet(self, con, table: str) -> int:
+        """把 DuckDB 中已有的表整体导出为 Parquet（原子替换，校验行数与列契约）。"""
+        os.makedirs(TABLES_PARQUET_DIR, exist_ok=True)
+        path = _table_parquet_path(table)
+        tmp = f'{path}.tmp{os.getpid()}'
+        tmp_sql = tmp.replace(os.sep, '/')
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            n_before = int(con.execute(f'SELECT count(*) FROM {table}').fetchone()[0])
+            con.execute(
+                f"COPY (SELECT * FROM {table}) TO '{tmp_sql}' "
+                f"(FORMAT PARQUET, COMPRESSION {PARQUET_COMPRESSION})")
+            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{tmp_sql}')").fetchall()
+            got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
+            want = EXPECTED_SCHEMA[table]
+            if got != want:
+                raise RuntimeError(f'{table} Parquet 列契约漂移：{got} != {want}')
+            n_after = int(con.execute(
+                f"SELECT count(*) FROM read_parquet('{tmp_sql}')").fetchone()[0])
+            if n_after != n_before:
+                raise RuntimeError(f'{table} 导出 Parquet 行数不一致：{n_before} -> {n_after}')
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return n_before
+
+    def _ensure_parquet_tables(self, con):
+        """确保业务表均已 Parquet 化：旧库 TABLE 自动导出为 Parquet 并转为只读视图。"""
+        for table in PARQUET_TABLES:
+            path = _table_parquet_path(table)
+            if self._is_ddb_table(con, table) and not os.path.exists(path):
+                n = self._export_table_to_parquet(con, table)
+                print(f'  [schema] {table} ({n:,} 行) → Parquet {path}', flush=True)
+            if os.path.exists(path) and not self._is_view(con, table):
+                self._refresh_table_view(con, table)
+
+    def _write_table_parquet(self, con, table: str, select_sql: str) -> int:
+        """用一条 SELECT 的结果整体写入业务表 Parquet（原子替换）并重建视图。"""
+        os.makedirs(TABLES_PARQUET_DIR, exist_ok=True)
+        path = _table_parquet_path(table)
+        tmp = f'{path}.tmp{os.getpid()}'
+        tmp_sql = tmp.replace(os.sep, '/')
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            con.execute(
+                f"COPY ({select_sql}) TO '{tmp_sql}' "
+                f"(FORMAT PARQUET, COMPRESSION {PARQUET_COMPRESSION})")
+            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{tmp_sql}')").fetchall()
+            got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
+            want = EXPECTED_SCHEMA[table]
+            if got != want:
+                raise RuntimeError(f'{table} Parquet 列契约漂移：{got} != {want}')
+            n = int(con.execute(
+                f"SELECT count(*) FROM read_parquet('{tmp_sql}')").fetchone()[0])
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        self._refresh_table_view(con, table)
+        return n
+
+    def _read_table_df(self, con, table: str) -> pd.DataFrame:
+        """直接读取业务表 Parquet（无文件时退回查询同名空表）。"""
+        path = _table_parquet_path(table)
+        if os.path.exists(path):
+            return pd.read_parquet(path)
+        if self.has_table(table, con):
+            return con.execute(f'SELECT * FROM {table}').df()
+        raise RuntimeError(f'缺少表 {table}')
+
+    def _upsert_adjust_scales(self, con, scales: dict | None):
+        """更新复权归一化系数（读旧 Parquet 合并后整体写回）。"""
+        if not scales:
+            return
+        now = _now_str()
+        df = pd.DataFrame({
+            'order_book_id': [str(k) for k in scales.keys()],
+            'scale': [float(v) for v in scales.values()],
+            'updated_at': pd.to_datetime([now] * len(scales)),
+        })
+        con.register('_scales', df)
+        try:
+            new_sel = (
+                'SELECT CAST(order_book_id AS VARCHAR) AS order_book_id, '
+                'CAST(scale AS DOUBLE) AS scale, '
+                'CAST(updated_at AS TIMESTAMP) AS updated_at FROM _scales')
+            if self.has_table('adjust_scale', con):
+                sel = (
+                    new_sel
+                    + ' UNION ALL SELECT CAST(order_book_id AS VARCHAR) AS order_book_id, '
+                      'CAST(scale AS DOUBLE) AS scale, CAST(updated_at AS TIMESTAMP) AS updated_at '
+                      'FROM adjust_scale WHERE order_book_id NOT IN '
+                      '(SELECT order_book_id FROM _scales)')
+            else:
+                sel = new_sel
+            self._write_table_parquet(con, 'adjust_scale', sel)
+        finally:
+            con.unregister('_scales')
 
     def connect(self, read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
         """获取（惰性创建）数据库连接。"""
@@ -408,6 +551,7 @@ class DataStore:
         for ddl in _DDL:
             con.execute(ddl)
         self._ensure_bars_view(con)
+        self._ensure_parquet_tables(con)
         drift = self._schema_drift(con)
         if drift:
             raise RuntimeError(
@@ -417,10 +561,11 @@ class DataStore:
             )
         if fp != SCHEMA_FINGERPRINT:
             self._set_meta(con, {'schema_fingerprint': SCHEMA_FINGERPRINT})
-        # 幂等补齐核心持久表索引（factor_panel 为派生表，由 save_factors 管理）
+        # 幂等补齐仍是 DuckDB 原生表的索引（Parquet 视图不由 DuckDB 维护索引）
         have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
+        ddb_tables = {r[0] for r in con.execute('SELECT table_name FROM duckdb_tables()').fetchall()}
         for idx_name, table, cols in _INDEXES:
-            if table == 'factor_panel' or not self.has_table(table, con):
+            if table not in ddb_tables:
                 continue
             if idx_name not in have_idx:
                 con.execute(f'CREATE INDEX IF NOT EXISTS {idx_name} ON {table} ({cols})')
@@ -614,7 +759,7 @@ class DataStore:
         }).drop_duplicates('order_book_id', keep='first').sort_values('order_book_id')
         con.register('_inst', out)
         try:
-            self._replace_from_select(
+            self._write_table_parquet(
                 con, 'instruments',
                 'SELECT CAST(order_book_id AS VARCHAR) AS order_book_id, '
                 'CAST(code_name AS VARCHAR) AS code_name, '
@@ -629,14 +774,16 @@ class DataStore:
                              'instruments_rows': len(out)})
 
     def load_instruments(self) -> pd.DataFrame:
-        """读取股票列表（listed_date / delisted_date 为 datetime64，缺失为 NaT）。"""
+        """直接读取 instruments Parquet（listed_date / delisted_date 为 datetime64，缺失为 NaT）。"""
         con = self.connect()
         self._require_table('instruments')
-        df = con.execute('SELECT * FROM instruments ORDER BY order_book_id').df()
+        df = self._read_table_df(con, 'instruments')
+        df = df.sort_values('order_book_id').reset_index(drop=True)
         df['order_book_id'] = df['order_book_id'].astype(str)
         for c in ('listed_date', 'delisted_date'):
             df[c] = pd.to_datetime(df[c], errors='coerce').astype('datetime64[ns]')
-        return df
+        return df[['order_book_id', 'code_name', 'exchange', 'board',
+                   'listed_date', 'delisted_date', 'status']]
 
     def save_industry_history(self, df: pd.DataFrame):
         """写入申万行业分类历史（整体替换，按 order_book_id + start_date 去重）。"""
@@ -654,7 +801,7 @@ class DataStore:
             out = out.drop_duplicates(subset=['order_book_id', 'start_date'], keep='last')
         con.register('_ind', out)
         try:
-            self._replace_from_select(
+            self._write_table_parquet(
                 con, 'industry_history',
                 'SELECT CAST(order_book_id AS VARCHAR) AS order_book_id, '
                 'CAST(start_date AS DATE) AS start_date, '
@@ -671,10 +818,10 @@ class DataStore:
         con = self.connect()
         if not self.has_table('industry_history', con):
             return pd.DataFrame(columns=['order_book_id', 'start_date', 'industry_code', 'industry'])
-        df = con.execute('SELECT * FROM industry_history').df()
+        df = self._read_table_df(con, 'industry_history')
         df['order_book_id'] = df['order_book_id'].astype(str)
         df['start_date'] = pd.to_datetime(df['start_date'], errors='coerce').astype('datetime64[ns]')
-        return df
+        return df[['order_book_id', 'start_date', 'industry_code', 'industry']]
 
     # ------------------------------------------------------------------
     # 财务质量数据：financials（按财报公告日 point-in-time 生效）
@@ -721,33 +868,22 @@ class DataStore:
             'FROM _fin'
         )
         con.register('_fin', out)
+        fin_path = _table_parquet_path('financials')
+        fin_path_sql = fin_path.replace(os.sep, '/')
+        fin_cols = ('order_book_id, report_date, notice_date, roe, net_profit, '
+                    'deduct_net_profit, operate_cashflow, eps, revenue, update_date, source')
         try:
-            if replace_all:
-                self._replace_from_select(
-                    con, 'financials', sel,
-                    indexes=[(x[0], x[2]) for x in _INDEXES if x[1] == 'financials'])
+            if replace_all or not os.path.exists(fin_path):
+                self._write_table_parquet(con, 'financials', sel)
             else:
-                con.execute('BEGIN TRANSACTION')
-                try:
-                    con.execute(
-                        'DELETE FROM financials WHERE report_date IN '
-                        '(SELECT DISTINCT report_date FROM _fin)')
-                    # 显式列名：旧缓存库经 ALTER TABLE 追加扩展列后，列顺序与新 DDL 不同，
-                    # 按位置 INSERT 会把 eps(DOUBLE) 写入 update_date(DATE) 导致转换失败。
-                    con.execute('INSERT INTO financials ('
-                                'order_book_id, report_date, notice_date, roe, net_profit, '
-                                'deduct_net_profit, operate_cashflow, eps, revenue, '
-                                'update_date, source) ' + sel)
-                    con.execute('COMMIT')
-                except Exception:
-                    con.execute('ROLLBACK')
-                    raise
+                # 仅替换本次出现的报告期，其余旧行直接从 Parquet 读回后合并写回
+                old_sel = (
+                    f"SELECT {fin_cols} FROM read_parquet('{fin_path_sql}') "
+                    'WHERE report_date NOT IN (SELECT DISTINCT report_date FROM _fin)')
+                full_sel = f'SELECT * FROM ({sel}) UNION ALL {old_sel}'
+                self._write_table_parquet(con, 'financials', full_sel)
         finally:
             con.unregister('_fin')
-        con.execute('CREATE INDEX IF NOT EXISTS idx_fin_code_date '
-                    'ON financials (order_book_id, report_date)')
-        con.execute('CREATE INDEX IF NOT EXISTS idx_fin_notice '
-                    'ON financials (notice_date)')
         meta = {
             'financials_updated_at': _now_str(),
             'financials_rows': int(con.execute('SELECT count(*) FROM financials').fetchone()[0]),
@@ -757,14 +893,16 @@ class DataStore:
         return len(out)
 
     def load_financials(self) -> pd.DataFrame:
-        """读取全部财报数据（缺失表时返回空表）。"""
+        """直接读取 financials Parquet（缺失表时返回空表）。"""
         cols = ['order_book_id', 'report_date', 'notice_date', 'roe', 'net_profit',
                 'deduct_net_profit', 'operate_cashflow',
                 'eps', 'revenue', 'update_date', 'source']
         con = self.connect()
         if not self.has_table('financials', con):
             return pd.DataFrame(columns=cols)
-        df = con.execute('SELECT * FROM financials ORDER BY order_book_id, report_date').df()
+        df = self._read_table_df(con, 'financials')
+        if len(df):
+            df = df.sort_values(['order_book_id', 'report_date']).reset_index(drop=True)
         df['order_book_id'] = df['order_book_id'].astype(str)
         for c in ('report_date', 'notice_date', 'update_date'):
             df[c] = pd.to_datetime(df[c], errors='coerce').astype('datetime64[ns]')
@@ -977,18 +1115,20 @@ class DataStore:
             shutil.rmtree(staging_root, ignore_errors=True)
             raise
 
-        # 全量面板本身即为最新前复权口径：清空复权归一化系数（所有股票 scale=1）
-        if self.has_table('adjust_scale', con):
-            con.execute('DELETE FROM adjust_scale')
+        # 全量面板本身即为最新前复权口径：清空复权归一化系数（写空 Parquet）
+        self._write_table_parquet(
+            con, 'adjust_scale',
+            'SELECT CAST(NULL AS VARCHAR) AS order_book_id, '
+            'CAST(NULL AS DOUBLE) AS scale, '
+            'CAST(NULL AS TIMESTAMP) AS updated_at FROM range(0)')
 
-        # 交易日历：面板的日期索引，单独落一张小表（避免读取时对 12M 行做 DISTINCT）
+        # 交易日历：面板的日期索引，写入独立 Parquet（避免读取时对 12M 行做 DISTINCT）
         cal = pd.DataFrame({'trade_date': dates})
         con.register('_cal', cal)
         try:
-            self._replace_from_select(
+            self._write_table_parquet(
                 con, 'calendar',
-                'SELECT CAST(trade_date AS DATE) AS trade_date FROM _cal',
-            )
+                'SELECT CAST(trade_date AS DATE) AS trade_date FROM _cal')
         finally:
             con.unregister('_cal')
 
@@ -1071,12 +1211,15 @@ class DataStore:
         return out
 
     def get_adjust_scale(self) -> dict:
-        """读取复权归一化系数 {股票代码: scale}（缺失视为 1）。"""
+        """直接读取 adjust_scale Parquet，返回 {股票代码: scale}（缺失视为 1）。"""
         con = self.connect()
         if not self.has_table('adjust_scale', con):
             return {}
-        rows = con.execute('SELECT order_book_id, scale FROM adjust_scale').fetchall()
-        return {str(r[0]): float(r[1]) for r in rows if r[1] is not None}
+        df = self._read_table_df(con, 'adjust_scale')
+        if not len(df):
+            return {}
+        return {str(k): float(v) for k, v in zip(df['order_book_id'], df['scale'])
+                if pd.notna(v)}
 
     def build_industry_panel(self, dates: pd.DatetimeIndex, codes) -> pd.DataFrame:
         """
@@ -1225,28 +1368,26 @@ class DataStore:
         try:
             rows_inserted = self._patch_bars(con, ' OR '.join(conds) if conds else None, patch_df)
 
+            # calendar / adjust_scale 落 Parquet（原子替换）
+            if len(dates):
+                min_lit = _sql_lit(dates.min().date())
+                cal = pd.DataFrame({'trade_date': dates})
+                con.register('_cal', cal)
+                try:
+                    if self.has_table('calendar', con):
+                        cal_sel = (
+                            'SELECT CAST(trade_date AS DATE) AS trade_date FROM _cal '
+                            'UNION ALL SELECT CAST(trade_date AS DATE) AS trade_date '
+                            f'FROM calendar WHERE trade_date < DATE {min_lit}')
+                    else:
+                        cal_sel = 'SELECT CAST(trade_date AS DATE) AS trade_date FROM _cal'
+                    self._write_table_parquet(con, 'calendar', cal_sel)
+                finally:
+                    con.unregister('_cal')
+            self._upsert_adjust_scales(con, scales)
+
             con.execute('BEGIN TRANSACTION')
             try:
-                if len(dates):
-                    con.execute('DELETE FROM calendar WHERE trade_date >= CAST(? AS DATE)',
-                                [str(dates.min().date())])
-                    cal = pd.DataFrame({'trade_date': dates})
-                    con.register('_cal', cal)
-                    try:
-                        con.execute('INSERT INTO calendar SELECT CAST(trade_date AS DATE) FROM _cal')
-                    finally:
-                        con.unregister('_cal')
-
-                if scales:
-                    now = _now_str()
-                    con.executemany(
-                        'INSERT INTO adjust_scale (order_book_id, scale, updated_at) '
-                        'VALUES (?, ?, CAST(? AS TIMESTAMP)) '
-                        'ON CONFLICT (order_book_id) DO UPDATE SET '
-                        'scale = excluded.scale, updated_at = excluded.updated_at',
-                        [(str(k), float(v), now) for k, v in scales.items()],
-                    )
-
                 stat = con.execute(
                     'SELECT count(*), count(DISTINCT order_book_id), min(trade_date), max(trade_date) '
                     'FROM bars').fetchall()[0]
@@ -1329,18 +1470,10 @@ class DataStore:
         try:
             rows_inserted = self._patch_bars(con, ' OR '.join(conds) if conds else None, patch_df)
 
+            self._upsert_adjust_scales(con, scales)
+
             con.execute('BEGIN TRANSACTION')
             try:
-                if scales:
-                    now = _now_str()
-                    con.executemany(
-                        'INSERT INTO adjust_scale (order_book_id, scale, updated_at) '
-                        'VALUES (?, ?, CAST(? AS TIMESTAMP)) '
-                        'ON CONFLICT (order_book_id) DO UPDATE SET '
-                        'scale = excluded.scale, updated_at = excluded.updated_at',
-                        [(str(k), float(v), now) for k, v in scales.items()],
-                    )
-
                 stat = con.execute(
                     'SELECT count(*), count(DISTINCT order_book_id), min(trade_date), max(trade_date) '
                     'FROM bars').fetchall()[0]
@@ -1764,7 +1897,7 @@ class DataStore:
         })
         con.register('_st', out)
         try:
-            self._replace_from_select(
+            self._write_table_parquet(
                 con, 'st_flags',
                 'SELECT CAST(trade_date AS DATE) AS trade_date, '
                 'CAST(order_book_id AS VARCHAR) AS order_book_id FROM _st',
@@ -1775,7 +1908,7 @@ class DataStore:
         return len(out)
 
     def get_st_codes(self, val_date) -> set:
-        """返回某交易日被标记为 ST 的股票代码集合（结果按日期缓存）。"""
+        """返回某交易日被标记为 ST 的股票代码集合（Parquet 直接读取并按日期缓存）。"""
         con = self.connect()
         if not self._st_table_checked:
             self._has_st = self.has_table('st_flags', con)
@@ -1784,10 +1917,15 @@ class DataStore:
             return set()
         key = pd.Timestamp(val_date).strftime('%Y-%m-%d')
         if key not in self._st_cache:
-            rows = con.execute(
-                'SELECT order_book_id FROM st_flags WHERE trade_date = CAST(? AS DATE)', [key]
-            ).fetchall()
-            self._st_cache[key] = {r[0] for r in rows}
+            if self._st_map is None:
+                df = self._read_table_df(con, 'st_flags')
+                m = {}
+                if len(df):
+                    d = pd.to_datetime(df['trade_date']).dt.strftime('%Y-%m-%d')
+                    for dk, g in df.groupby(d):
+                        m[str(dk)] = set(g['order_book_id'].astype(str))
+                self._st_map = m
+            self._st_cache[key] = self._st_map.get(key, set())
         return self._st_cache[key]
 
     # ------------------------------------------------------------------
@@ -1818,18 +1956,19 @@ class DataStore:
         return []
 
     def get_trading_dates(self, start=None, end=None) -> pd.DatetimeIndex:
-        """交易日历（优先读 calendar 表；旧库无该表时退化为 bars 去重）。"""
+        """交易日历（直接读 calendar Parquet；无数据时退化为 bars 去重）。"""
         con = self.connect()
-        sql = None
         if self.has_table('calendar', con):
-            rows = con.execute(
-                'SELECT count(*) FROM calendar'
-            ).fetchall()
-            if rows and rows[0][0] > 0:
-                sql = 'SELECT trade_date FROM calendar'
-        if sql is None:
-            self._require_table('bars')
-            sql = 'SELECT DISTINCT trade_date FROM bars'
+            cal = self._read_table_df(con, 'calendar')
+            if len(cal):
+                vals = pd.to_datetime(cal['trade_date']).sort_values()
+                if start is not None:
+                    vals = vals[vals >= pd.Timestamp(start)]
+                if end is not None:
+                    vals = vals[vals <= pd.Timestamp(end)]
+                return pd.DatetimeIndex(vals)
+        self._require_table('bars')
+        sql = 'SELECT DISTINCT trade_date FROM bars'
         params = []
         conds = []
         if start is not None:
@@ -1889,12 +2028,14 @@ class DataStore:
     def info(self) -> dict:
         con = self.connect()
         tables = []
+        views = {r[0] for r in con.execute(
+            'SELECT view_name FROM duckdb_views() WHERE NOT internal').fetchall()}
         for t in TABLES + VIEWS:
             if not self.has_table(t, con):
                 continue
             n_rows = con.execute(f'SELECT count(*) FROM {t}').fetchall()[0][0]
             n_cols = len(self._columns(con, t))
-            tables.append({'table': t + (' (view)' if t in VIEWS else ''),
+            tables.append({'table': t + (' (view)' if t in views else ''),
                            'rows': n_rows, 'columns': n_cols})
         size = 0
         for suffix in ('', '.wal'):
@@ -1933,15 +2074,25 @@ class DataStore:
             for t in ('bars', 'financials')
         )
         if not is_empty:
+            ddb_tables = {r[0] for r in con.execute(
+                'SELECT table_name FROM duckdb_tables()').fetchall()}
             have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
-            # factor_panel 为可重建派生表，其索引由 save_factors 管理；仅校验核心持久表索引
+            # 仅校验仍是 DuckDB 原生表的索引（Parquet 视图不维护索引；factor_panel 由 save_factors 管理）
             checked_idx = 0
             for name, table, _ in _INDEXES:
-                if table == 'factor_panel' or not self.has_table(table, con):
+                if table not in ddb_tables:
                     continue
                 checked_idx += 1
                 if name not in have_idx:
                     issues.append(f'缺少索引 {name} ({table})')
+            # 业务表 Parquet 化校验：有数据的业务表必须是只读视图且对应 Parquet 文件存在
+            for t in PARQUET_TABLES:
+                if t in ddb_tables:
+                    n = con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]
+                    if n > 0:
+                        issues.append(f'{t} 仍为 DuckDB 表（{n} 行），未转为 Parquet 视图')
+                elif not os.path.exists(_table_parquet_path(t)):
+                    issues.append(f'缺少 {t} 的 Parquet 文件 {_table_parquet_path(t)}')
             # Parquet 分区契约校验
             pq_dir = self._get_meta(con, 'bars_parquet_dir')
             if pq_dir and os.path.abspath(pq_dir) != os.path.abspath(BARS_PARQUET_DIR):
