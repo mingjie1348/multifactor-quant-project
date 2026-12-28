@@ -37,11 +37,11 @@
     "financials_rows": 265030,
     "financials_codes": 5238,
     "financials_last_period": "2026-09-30",
-    "latest_base_universe": 0,
-    "latest_quality_pass": 0,
-    "latest_pass_rate": 0.0,
+    "latest_base_universe": 3029,
+    "latest_quality_pass": 2382,
+    "latest_pass_rate": 0.7864,
     "rebal_avg_pass_rate": 0.8665,
-    "latest_excluded": 0
+    "latest_excluded": 647
   },
   "timing": {
     "kind": "crash",
@@ -51,8 +51,8 @@
     "rebal_exposure": 0.9323529411764706,
     "skipped_rebal": 23,
     "last_ok": true,
-    "last_trigger": -0.05643696841298107,
-    "last_bench": 1.8183385322520336,
+    "last_trigger": -0.06005798557453379,
+    "last_bench": 1.8113604769336487,
     "last_ma": null
   },
   "weighting": {
@@ -410,12 +410,12 @@
       "start": "2012-01-04",
       "end": "2026-12-28",
       "years": 15.04,
-      "total_return": 0.8183385322520336,
-      "annual_return": 0.0405640897838595,
-      "annual_vol": 0.27906248324398963,
-      "sharpe": 0.28316958228433065,
+      "total_return": 0.8113604769336487,
+      "annual_return": 0.040298053454270066,
+      "annual_vol": 0.2790645367161823,
+      "sharpe": 0.2822529888845988,
       "max_drawdown": -0.6821568934328694,
-      "calmar": 0.05946445777264785,
+      "calmar": 0.05907446489542184,
       "win_rate": 0.5388843088760649,
       "yearly": {
         "2012": -0.014618002481077474,
@@ -432,7 +432,7 @@
         "2023": -0.03878061634200081,
         "2024": -0.004242945983898405,
         "2025": 0.3446188160128334,
-        "2026": -0.22914720442541103
+        "2026": -0.232105428845365
       }
     },
     "主策略-纯因子Top10": {
@@ -605,12 +605,12 @@
       "start": "2024-01-02",
       "end": "2026-12-28",
       "years": 2.99,
-      "total_return": 0.027639210172811346,
-      "annual_return": 0.00916752393912268,
-      "annual_vol": 0.28001793991713175,
-      "sharpe": 0.17286251689741886,
+      "total_return": 0.023695542297585748,
+      "annual_return": 0.007869582116574847,
+      "annual_vol": 0.2800276605367819,
+      "sharpe": 0.16826944171473276,
       "max_drawdown": -0.3435330750025958,
-      "calmar": 0.02668600087212391,
+      "calmar": 0.022907785855889956,
       "win_rate": 0.5338865836791148
     },
     "主策略-无择时对照|IS_2013_2023": {
@@ -668,15 +668,15 @@
   },
   "excess": {
     "vs_bench_full": {
-      "cum_excess": 7.204933864243923,
-      "annual_excess": 0.15028202935477797,
-      "information_ratio": 0.37942515319755155,
+      "cum_excess": 7.2121340949939725,
+      "annual_excess": 0.15034914913393416,
+      "information_ratio": 0.3805417463154058,
       "excess_max_drawdown": -0.38662887255004563
     },
     "vs_bench_oos": {
-      "cum_excess": 0.511640871070747,
-      "annual_excess": 0.14832391249316124,
-      "information_ratio": 0.48209793035292087,
+      "cum_excess": 0.5156046713581357,
+      "annual_excess": 0.1493309048855982,
+      "information_ratio": 0.4873660307633335,
       "excess_max_drawdown": -0.37400719960521567
     }
   },
@@ -756,7 +756,7 @@
   ],
   "main_turnover": 0.8944706375399446,
   "latest_date": "2026-12-28",
-  "latest_count": 0,
+  "latest_count": 10,
   "board_mix": {
     "主板": {
       "n": 2196,
@@ -775,5 +775,8 @@
       "share": 0.0053
     }
   },
-  "latest_board": {}
+  "latest_board": {
+    "主板": 7,
+    "中小板": 3
+  }
 }
