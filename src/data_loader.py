@@ -208,17 +208,65 @@ def _fetch_instruments(start_date, end_date):
 
 
 # ---------------------------------------------------------------------------
-# 行业分类（申万宏源历史行业分类，一次性全量）
+# 行业分类（申万宏源历史行业分类，一次性全量 + 本地缓存兜底）
 # ---------------------------------------------------------------------------
+INDUSTRY_CACHE_FILE = os.path.join(CACHE_DIR, 'industry_history.parquet')
+INDUSTRY_COLUMNS = ['order_book_id', 'start_date', 'industry_code', 'industry']
+INDUSTRY_TIMEOUT = (10, 20)   # (connect, read) 秒；显式收紧 AKShare 默认 (10, 60)
+INDUSTRY_RETRIES = 2          # 静态 xls 文件，失败时快速回退缓存，不长时间阻塞增量更新
+
+
+def _load_industry_cache():
+    """读取本地申万行业分类缓存；缺失、为空或列不匹配时返回 None。"""
+    if not os.path.exists(INDUSTRY_CACHE_FILE):
+        return None
+    try:
+        df = pd.read_parquet(INDUSTRY_CACHE_FILE)
+        if df.empty or not set(INDUSTRY_COLUMNS).issubset(df.columns):
+            return None
+        return df[INDUSTRY_COLUMNS].reset_index(drop=True)
+    except Exception as e:  # noqa: BLE001
+        print(f'  警告：读取申万行业缓存失败（{e}）')
+        return None
+
+
+def _save_industry_cache(df):
+    """原子写入申万行业分类缓存；写入失败仅告警，不影响主流程。"""
+    try:
+        os.makedirs(os.path.dirname(INDUSTRY_CACHE_FILE), exist_ok=True)
+        tmp = INDUSTRY_CACHE_FILE + '.tmp'
+        df[INDUSTRY_COLUMNS].to_parquet(tmp, index=False)
+        os.replace(tmp, INDUSTRY_CACHE_FILE)
+    except Exception as e:  # noqa: BLE001
+        print(f'  警告：写入申万行业缓存失败（{e}）')
+
+
 def _fetch_industry_history():
     """
     获取申万行业分类历史（含计入日期，可做时点还原）。
     返回 DataFrame：order_book_id, start_date, industry_code, industry
     其中 industry 取行业代码前两位，作为申万一级口径的分组标签。
+
+    成功时原子写入 data/cache/industry_history.parquet；上游超时/失败时回退本地缓存，
+    缓存也不可用时返回空表（调用方跳过写库，保留库内已有行业表，不会清空或标“未知”）。
     """
     print('获取行业分类（申万宏源-全部行业分类历史）...')
     try:
-        df = _retry(ak.stock_industry_clf_hist_sw)
+        # AKShare 的 http.Session 经 _apply_defaults 填入 config.timeout=(10, 60)，
+        # 本模块的 _patch_requests_timeout 只补 None，因此这里临时收紧超时。
+        ak_http = None
+        try:
+            from akshare.utils import http as ak_http
+            old_timeout = ak_http.config.timeout
+            ak_http.config.timeout = INDUSTRY_TIMEOUT
+        except Exception:  # noqa: BLE001
+            ak_http = None
+        try:
+            df = _retry(ak.stock_industry_clf_hist_sw, tries=INDUSTRY_RETRIES)
+        finally:
+            if ak_http is not None:
+                ak_http.config.timeout = old_timeout
+
         if df is None or df.empty:
             raise RuntimeError('申万行业分类数据为空')
         out = pd.DataFrame({
@@ -227,12 +275,21 @@ def _fetch_industry_history():
             'industry_code': df['industry_code'].astype(str),
         }).dropna(subset=['start_date'])
         out['industry'] = out['industry_code'].str[:2]  # 一级分组标签
-        out = out.drop_duplicates(subset=['order_book_id', 'start_date'], keep='last')
-        print(f'  获取到 {out["order_book_id"].nunique()} 只股票、{out.shape[0]} 条行业变更记录。')
-        return out.reset_index(drop=True)
+        out = (out.drop_duplicates(subset=['order_book_id', 'start_date'], keep='last')
+                  [INDUSTRY_COLUMNS].reset_index(drop=True))
+        if out.empty:
+            raise RuntimeError('申万行业分类清洗后为空')
+        _save_industry_cache(out)
+        print(f'  获取到 {out["order_book_id"].nunique()} 只股票、{out.shape[0]} 条行业变更记录（已缓存）。')
+        return out
     except Exception as e:  # noqa: BLE001
-        print(f'  警告：申万行业分类获取失败（{e}），行业将全部标记为“未知”。')
-        return pd.DataFrame(columns=['order_book_id', 'start_date', 'industry_code', 'industry'])
+        cached = _load_industry_cache()
+        if cached is not None:
+            print(f'  警告：申万行业分类获取失败（{e}），回退本地缓存 '
+                  f'{os.path.basename(INDUSTRY_CACHE_FILE)}（{len(cached)} 条），本次不更新行业表。')
+            return cached
+        print(f'  警告：申万行业分类获取失败（{e}），且无可用缓存，行业表保持库内原值。')
+        return pd.DataFrame(columns=INDUSTRY_COLUMNS)
 
 
 # ---------------------------------------------------------------------------
