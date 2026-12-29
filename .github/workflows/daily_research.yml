@@ -75,7 +75,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            data/market.duckdb*
+            data/market.duckdb
             data/cache
           key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
@@ -123,7 +123,9 @@ jobs:
           export TARGET_DATE
           echo "TARGET_DATE=$TARGET_DATE" >> "$GITHUB_ENV"
           echo "目标日期: ${TARGET_DATE}, 外层并发线程: ${DOWNLOAD_WORKERS:-8}（每只内部 3 路并行）"
-          if [ "${FULL_REBUILD:-}" = "true" ] || [ ! -s data/market.duckdb ]; then
+          # 缓存可能只含 meta 空库（如缓存键版本变化后重建），需同时检查 bars Parquet 是否存在
+          if [ "${FULL_REBUILD:-}" = "true" ] || [ ! -s data/market.duckdb ] || \
+             [ -z "$(find data/cache/parquet/bars -name '*.parquet' -print -quit 2>/dev/null)" ]; then
             echo "无可用数据库缓存或已强制全量：执行全量下载（分块缓存自动断点续传）"
             python -m src.data_loader --end-date "$TARGET_DATE"
           else
@@ -285,7 +287,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            data/market.duckdb*
+            data/market.duckdb
             data/cache
           key: ${{ steps.cache-data.outputs.cache-primary-key }}
 
