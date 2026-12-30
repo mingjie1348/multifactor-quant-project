@@ -46,14 +46,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: 记录日期
         id: date
         run: echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
 
       - name: 设置 Python 与 pip 缓存
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -72,7 +72,7 @@ jobs:
 
       - name: 恢复 Parquet + DuckDB 与下载分块缓存
         id: cache-data
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             data/market.duckdb
@@ -252,16 +252,17 @@ jobs:
           fi
 
       - name: 保存研究结果构件
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: research-results-${{ github.run_number }}
           path: results/
           if-no-files-found: error
           retention-days: 14
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+          include-hidden-files: true
 
       - name: 落盘 DuckDB WAL（确保缓存包含最新 meta）
         if: always() && hashFiles('data/market.duckdb') != ''
@@ -271,7 +272,7 @@ jobs:
       - name: 保存 Parquet + DuckDB 与下载分块缓存（失败也保存）
         if: always() && hashFiles('data/cache/parquet/**/*.parquet') != ''
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             data/market.duckdb
@@ -302,4 +303,4 @@ jobs:
     steps:
       - name: 发布到 GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
