@@ -115,10 +115,10 @@ def main():
     for x in pairs:
         od = P['orth_diag'].get(f'{x["a"]}|{x["b"]}', {})
         corr_rows.append([
-            f'{esc(x["a"])} × {esc(x["b"])}', pct(x['is_mean_corr'], 3, True),
-            pct(od.get('mean_rho_before'), 3, True), pct(od.get('mean_abs_rho_after'), 3),
-            pct(P['orth_joint_ic']['before'], 4), pct(P['orth_joint_ic']['after'], 4),
-            pct(P['orth_joint_ic']['drop'], 2),
+            f'{esc(x["a"])} × {esc(x["b"])}', num(x['is_mean_corr'], 3, True),
+            num(od.get('mean_rho_before'), 3, True), num(od.get('mean_abs_rho_after'), 3),
+            num(P['orth_joint_ic']['before'], 4), num(P['orth_joint_ic']['after'], 4),
+            pct(P['orth_joint_ic']['drop'], 2, True),
         ])
     dim_rows = []
     for _, r in diag.iterrows():
@@ -142,7 +142,7 @@ def main():
             num(m_is['t_nw10_vs_ctrl'], 2, True) if k != 'CTRL' else '—',
             pct(r['annual_return']), pct(r['diff_vs_ctrl'], 2, True) if k != 'CTRL' else '基线',
             f'<span class="{cls(r["t_nw10_vs_ctrl"]) if k != "CTRL" else ""}">{num(r["t_nw10_vs_ctrl"], 2, True) if k != "CTRL" else "—"}</span>',
-            pct(r['sharpe']), pct(r['max_drawdown']),
+            num(r['sharpe']), pct(r['max_drawdown']),
         ])
 
     # 04 Layer 2 稳定性与一致性

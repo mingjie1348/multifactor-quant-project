@@ -160,30 +160,33 @@ def detect_collinear_pairs(z: dict, is_dates, threshold=CORR_THRESHOLD,
 
 
 def orthogonalize_z(z: dict, pairs) -> tuple[dict, dict]:
-    """逐日对称残差正交化：a⊥=(a-ρb)/√(1-ρ²)，b⊥=(b-ρa)/√(1-ρ²)。
+    """逐日对称正交化（协方差矩阵平方根逆 Σ^(-1/2) 变换），保持两因子对称且严格零相关。
 
-    仅替换共线两列的综合分输入；保留原有 NaN 覆盖，按原始 rank-z 尺度输出，
-    因此不改变任何硬约束或股票池。
+    对单位方差、相关 ρ 的 (a, b)，令
+        s = (a + b) / sqrt(2(1+ρ)),  d = (a - b) / sqrt(2(1-ρ))
+        a⊥ = (s + d) / sqrt(2),      b⊥ = (s - d) / sqrt(2)
+    等价于 a⊥ = α·a + β·b, b⊥ = β·a + α·b，其中
+        α = (1/√(1+ρ) + 1/√(1-ρ))/2, β = (1/√(1+ρ) - 1/√(1-ρ))/2，
+    满足 corr(a⊥, b⊥) = 2αβ + ρ(α²+β²) = 0（注意简单残差 (a-ρb, b-ρa) 会得 -ρ，并非正交）。
+    仅替换共线两列的综合分输入；保留原有 NaN 覆盖，不改变任何硬约束或股票池。
     """
     out = {k: v.copy() for k, v in z.items()}
     diag = {}
     for a, b, _ in pairs:
-        rhos, before, after = [], [], []
+        rhos, before, after, alpha_beta = [], [], [], []
         for d in z[a].index:
-            za = z[a].loc[d]
-            zb = z[b].loc[d]
+            za, zb = z[a].loc[d], z[b].loc[d]
             m = za.notna() & zb.notna()
             if m.sum() < 100:
-                out[a].loc[d] = za
-                out[b].loc[d] = zb
                 continue
             va, vb = za[m].to_numpy(dtype=np.float64), zb[m].to_numpy(dtype=np.float64)
             rho = float(np.corrcoef(va, vb)[0, 1])
-            if not np.isfinite(rho) or abs(rho) >= 0.999:
+            if not np.isfinite(rho) or abs(rho) >= 0.98:
                 continue
-            den = np.sqrt(1.0 - rho * rho)
-            pa = (va - rho * vb) / den
-            pb = (vb - rho * va) / den
+            alpha = 0.5 * (1.0 / np.sqrt(1.0 + rho) + 1.0 / np.sqrt(1.0 - rho))
+            beta = 0.5 * (1.0 / np.sqrt(1.0 + rho) - 1.0 / np.sqrt(1.0 - rho))
+            pa = alpha * va + beta * vb
+            pb = beta * va + alpha * vb
             pos = out[a].index.get_loc(d)
             mask_np = m.to_numpy()
             out[a].iloc[pos, mask_np] = pa.astype(np.float32)
@@ -191,10 +194,13 @@ def orthogonalize_z(z: dict, pairs) -> tuple[dict, dict]:
             rhos.append(rho)
             before.append(np.corrcoef(va, vb)[0, 1])
             after.append(np.corrcoef(pa, pb)[0, 1])
+            alpha_beta.append((alpha, beta))
+        ab = np.mean(alpha_beta, axis=0) if alpha_beta else (float('nan'), float('nan'))
         diag[f'{a}|{b}'] = {
             'mean_rho_before': float(np.mean(before)) if before else float('nan'),
             'mean_rho_after': float(np.mean(after)) if after else float('nan'),
             'mean_abs_rho_after': float(np.mean(np.abs(after))) if after else float('nan'),
+            'alpha_mean': float(ab[0]), 'beta_mean': float(ab[1]),
             'n_dates': len(before),
         }
     return out, diag
@@ -402,54 +408,58 @@ def gate_check(spec, m_is, m_oos, stab, wdiag, orth_diag, ic_drop, ctrl_turnover
     """按预锁定 GATES 逐条判定；返回 (decision, reasons, checklist)。"""
     checks = []
 
-    def add(layer, name, ok, actual, threshold, direction='>=', fmt='{:.4f}'):
+    def add(layer, name, ok, actual, threshold, direction='>=', fmt='{:.4f}', as_pct=False):
+        a_str = fmt.format(actual) if isinstance(actual, (int, float)) and np.isfinite(actual) else str(actual)
+        t_str = (f'{threshold * 100:+.2f}%' if as_pct else fmt.format(threshold)) if isinstance(threshold, (int, float)) else str(threshold)
+        if as_pct and isinstance(actual, (int, float)) and np.isfinite(actual):
+            a_str = f'{actual * 100:+.2f}%'
         checks.append({'layer': layer, 'name': name, 'pass': bool(ok),
                        'actual': actual, 'threshold': threshold, 'direction': direction,
-                       'actual_str': fmt.format(actual) if isinstance(actual, (int, float)) and np.isfinite(actual) else str(actual)})
+                       'threshold_str': t_str, 'actual_str': a_str})
 
-    # Layer 1：独立数据集验证
+    # Layer 1：独立数据集验证（收益率类差额按百分比展示）
     add('L1', 'IS_年化差 >= -0.5pp', m_is['diff_vs_ctrl'] >= GATES['layer1_is_ann_diff_min'],
-        m_is['diff_vs_ctrl'], GATES['layer1_is_ann_diff_min'])
+        m_is['diff_vs_ctrl'], GATES['layer1_is_ann_diff_min'], as_pct=True)
     add('L1', 'IS_NW10_t >= -1.00', m_is['t_nw10_vs_ctrl'] >= GATES['layer1_is_t_nw10_min'],
         m_is['t_nw10_vs_ctrl'], GATES['layer1_is_t_nw10_min'])
     add('L1', 'OOS_年化增益 >= +1.0pp', m_oos['diff_vs_ctrl'] >= GATES['layer1_oos_ann_diff_min'],
-        m_oos['diff_vs_ctrl'], GATES['layer1_oos_ann_diff_min'])
+        m_oos['diff_vs_ctrl'], GATES['layer1_oos_ann_diff_min'], as_pct=True)
     add('L1', 'OOS_NW10_t >= 1.96', m_oos['t_nw10_vs_ctrl'] >= GATES['layer1_oos_t_nw10_min'],
         m_oos['t_nw10_vs_ctrl'], GATES['layer1_oos_t_nw10_min'])
     add('L1', 'OOS_夏普不劣化 > -0.02', m_oos['sharpe_diff_vs_ctrl'] >= GATES['layer1_oos_sharpe_diff_min'],
         m_oos['sharpe_diff_vs_ctrl'], GATES['layer1_oos_sharpe_diff_min'])
     add('L1', 'OOS_回撤不劣化 > -2pp', m_oos['mdd_diff_vs_ctrl'] >= GATES['layer1_oos_mdd_diff_min'],
-        m_oos['mdd_diff_vs_ctrl'], GATES['layer1_oos_mdd_diff_min'])
+        m_oos['mdd_diff_vs_ctrl'], GATES['layer1_oos_mdd_diff_min'], as_pct=True)
     # Layer 2：稳定性与一致性验证
     add('L2', '全样本年度胜率 >= 60%', stab['year_win_vs_ctrl'] >= GATES['layer2_year_win_min'],
-        stab['year_win_vs_ctrl'], GATES['layer2_year_win_min'])
+        stab['year_win_vs_ctrl'], GATES['layer2_year_win_min'], fmt='{:.0%}')
     add('L2', 'OOS 年度胜率 >= 67%', stab['oos_year_win_vs_ctrl'] >= GATES['layer2_oos_year_win_min'],
-        stab['oos_year_win_vs_ctrl'], GATES['layer2_oos_year_win_min'])
+        stab['oos_year_win_vs_ctrl'], GATES['layer2_oos_year_win_min'], fmt='{:.0%}')
     add('L2', '制度块改善数 >= 3/4', stab['regime_improve_count'] >= GATES['layer2_regime_improve_min'],
-        stab['regime_improve_count'], GATES['layer2_regime_improve_min'], '{:d}')
+        stab['regime_improve_count'], GATES['layer2_regime_improve_min'], fmt='{:d}')
     add('L2', '最差制度块 >= -1.0pp', stab['worst_regime_diff'] >= GATES['layer2_worst_regime_diff_min'],
-        stab['worst_regime_diff'], GATES['layer2_worst_regime_diff_min'])
+        stab['worst_regime_diff'], GATES['layer2_worst_regime_diff_min'], as_pct=True)
     add('L2', '滚动3年胜率 >= 55%', stab['roll3y_win_vs_ctrl'] >= GATES['layer2_roll3y_win_min'],
-        stab['roll3y_win_vs_ctrl'], GATES['layer2_roll3y_win_min'])
+        stab['roll3y_win_vs_ctrl'], GATES['layer2_roll3y_win_min'], fmt='{:.0%}')
     add('L2', '滚动3年中位差 > 0', stab['roll3y_median_diff'] > GATES['layer2_roll3y_median_min'],
-        stab['roll3y_median_diff'], GATES['layer2_roll3y_median_min'])
+        stab['roll3y_median_diff'], GATES['layer2_roll3y_median_min'], as_pct=True)
     add('L2', '换手率上升 <= 5pp', (turnover - ctrl_turnover) <= GATES['layer2_turnover_diff_max'],
-        turnover - ctrl_turnover, GATES['layer2_turnover_diff_max'], '<=')
+        turnover - ctrl_turnover, GATES['layer2_turnover_diff_max'], '<=', as_pct=True)
     # 结构诊断：正交化组
     if spec['orth'] == 'symmetric_resid':
         worst_rho = max((v['mean_abs_rho_after'] for v in orth_diag.values()), default=float('nan'))
         add('L2-D', '正交后残差 |ρ| <= 0.15', worst_rho <= GATES['layer2_orth_resid_corr_max'],
             worst_rho, GATES['layer2_orth_resid_corr_max'], '<=')
         add('L2-D', '共线对联合 IC 损失 <= 20%', ic_drop <= GATES['layer2_orth_ic_drop_max'],
-            ic_drop, GATES['layer2_orth_ic_drop_max'], '<=')
+            ic_drop, GATES['layer2_orth_ic_drop_max'], '<=', as_pct=True)
     # 结构诊断：维度上限组
     if spec['dim_cap']:
         add('L2-D', '维度上限触发率 >= 5%', wdiag['dim_cap_trigger'] >= GATES['layer2_dim_cap_trigger_min'],
-            wdiag['dim_cap_trigger'], GATES['layer2_dim_cap_trigger_min'])
+            wdiag['dim_cap_trigger'], GATES['layer2_dim_cap_trigger_min'], fmt='{:.0%}')
         add('L2-D', '处理后维度最大权重 <= 30%', wdiag['dim_max_after'] <= GATES['layer2_dim_weight_mean_max'],
-            wdiag['dim_max_after'], GATES['layer2_dim_weight_mean_max'], '<=')
+            wdiag['dim_max_after'], GATES['layer2_dim_weight_mean_max'], '<=', fmt='{:.2%}')
 
-    reasons = [f'[{c["layer"]}] {c["name"]}：实际 {c["actual_str"]}，要求 {c["direction"]} {c["threshold"]}'
+    reasons = [f'[{c["layer"]}] {c["name"]}：实际 {c["actual_str"]}，要求 {c["direction"]} {c["threshold_str"]}'
                for c in checks if not c['pass']]
     return ('ADOPT' if not reasons else 'KEEP_BASELINE'), reasons, checks
 

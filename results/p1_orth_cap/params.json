@@ -1,5 +1,5 @@
 {
-  "git_head": "e9ecc1b8c10daa8a557be66292eea86aa9d6c8f6",
+  "git_head": "640c92026659e574f47a49bd14b270c16040323d",
   "strategy_sha256_before": "59300c1d948b906932aefa4b9e84ae424af8462bd3fe0ef6eaf376c1e96883ed",
   "data_range": [
     "2012-01-04",
@@ -176,17 +176,19 @@
   "orth_diag": {
     "maxret20|low_vol": {
       "mean_rho_before": 0.8413717434998026,
-      "mean_rho_after": -0.8413717435146055,
-      "mean_abs_rho_after": 0.8413717435146055,
+      "mean_rho_after": -1.3390298224072088e-11,
+      "mean_abs_rho_after": 1.3390544874867075e-11,
+      "alpha_mean": 1.6984179718957009,
+      "beta_mean": -0.9608197470845727,
       "n_dates": 341
     }
   },
   "orth_joint_ic": {
     "before": 0.18396229534521738,
-    "after": 0.18396229861173977,
-    "drop": -1.775647762158883e-08
+    "after": 0.1839622992957177,
+    "drop": -2.1474510836227978e-08
   },
-  "orth_ic_drop": -1.775647762158883e-08,
+  "orth_ic_drop": -2.1474510836227978e-08,
   "gates": {
     "layer1_is_ann_diff_min": -0.005,
     "layer1_is_t_nw10_min": -1.0,
