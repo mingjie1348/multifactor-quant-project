@@ -75,18 +75,65 @@ python -m src.storage info                   # 查看数据库状态（含 finan
 - `ICIR_i = mean(IC_i) / std(IC_i)`，`w_i = max(ICIR_i, 0) / Σ max(ICIR_j, 0)`；单因子权重上限 **25%**（超出部分按比例再分配给未触顶因子）；
 - 已到期样本不足 24 期时采用**等权预热**；若某期全部 ICIR 非正则回落等权；每期重算，不使用任何未来数据。
 
-| 维度 | 因子 | 最新权重 | 全期均值 | 定义 |
-|------|------|:--:|:--:|------|
-| 趋势质量 | `maxret20` / `rev_20` | 13.2% / 8.8% | 15.3% / 11.5% | -20 日最大单日涨幅 / -20 日累计涨幅（抑制暴涨透支与追高） |
-| 波动收敛 | `low_vol` | 11.3% | 10.6% | -20 日日收益标准差 |
-| 尾部风险 | `skew20` | 15.6% | 14.0% | -20 日日收益偏度（剔除「彩票型」暴涨暴跌个股，V3.0 新增） |
-| 量价结构 | `amount_cv` / `alpha13` | 24.1% / 7.4% | 17.0% / 17.3% | -20 日成交额变异系数 / -(rank(close)×rank(volume)) 5 日均值 |
-| 资金强度 | `quiet_bid` | 11.3% | 7.2% | 收盘位置 5 日均值 × 缩量承接 5 日均值（仅用日线 OHLCV 的主动买盘代理） |
-| 价值支撑 | `bm_log` | 8.2% | 7.1% | log(账面市值比 BM = 1/PB) |
+<!-- FACTOR_TABLE:START -->
+| 维度（score_dim_*） | 因子 | 定义 | 计算口径 | 窗口 | 方向 | 数据来源 | 打分/约束 |
+|---|---|---|---|---|---|---|---|
+| 趋势质量 (`score_dim_trend_quality`) | `maxret20` | -max(20日单日涨幅)，抑制暴涨/涨停透支 | `-ret.rolling(20).max()` | 20 日 | 正向（对单日最大涨幅取负） | close(前复权) | 打分 + 硬约束 |
+| 趋势质量 (`score_dim_trend_quality`) | `rev20` | -20日累计涨幅，避免追高 | `1 - close / close.shift(20)` | 20 日 | 正向（对 20 日涨幅取负） | close(前复权) | 打分 + 硬约束 |
+| 波动结构 (`score_dim_vol_structure`) | `low_vol` | -20日日收益标准差 | `-ret.rolling(20).std()` | 20 日 | 正向（对 σ20 取负） | close(前复权) | 打分 + 硬约束 |
+| 尾部风险 (`score_dim_tail_risk`) | `skew20` | -20日日收益偏度，剔除彩票型个股 | `-ret.rolling(20).skew()` | 20 日 | 正向（对偏度取负） | close(前复权) | 仅打分 |
+| 量价结构 (`score_dim_pv_structure`) | `amount_cv` | -20日成交额变异系数（量能稳定） | `-σ20(amount) / (μ20(amount) + 1e-8)` | 20 日 | 正向（对变异系数取负） | amount | 仅打分 |
+| 量价结构 (`score_dim_pv_structure`) | `vp_corr5` | -(rank(close)×rank(volume)) 5日均值 | `-(rank_c × rank_v).rolling(5).mean()` | 5 日（截面秩） | 正向（对价量秩相关取负） | close / volume(前复权) | 仅打分 |
+| 资金强度 (`score_dim_capital_strength`) | `quiet_bid` | 收盘位置5日均值 × 缩量承接5日均值 | `mean5(close_pos) × mean5(-log((amount+1)/(前20日均额+1)))` | 5 日 / 20 日基准 | 正向 | close / high / low / amount | 仅打分 |
+| 价值支撑 (`score_dim_value_support`) | `bm_log` | log(账面市值比 BM = 1/PB) | `log(bm.where(bm > 0))` | 时点（PB 前向填充） | 正向 | bm = 1/PB | 打分 + 硬约束 |
 
-> 最新权重截至 2026-12-23；每期完整权重见 `results/trend_breakout_v2/wf_weights.csv`，研报内展示「最新 / 全回测均值」列。平均单期权重变动约 2.4%（半 L1）。
+纯约束字段（不参与打分 / 无 IC / 无权重）：
 
-`vcp_squeeze`（1 - σ20/σ40）**仅作形态硬约束，不参与打分**；历史上与 `amount_cv` 截面相关 0.977 的 `turnover_stable`、以及追涨/放量类因子均已移除。
+| 字段 | 维度 | 计算口径 | 窗口 | 用途 |
+|---|---|---|---|---|
+| `vcp_squeeze` | VCP 波动收缩 (`rule_dim_vol`) | `1 - σ20(ret.shift(2)) / σ40(ret.shift(22))` | 20 / 40（各前移 2 日） | 中期波动收缩形态，仅作硬约束（> 0） |
+<!-- FACTOR_TABLE:END -->
+
+> 上表由 `src/strategy.py::FACTOR_META` 单一真源生成，运行 `python3 scripts/sync_factor_docs.py` 同步；研报因子表由 `render_factor_table_html()` 从同一元数据生成。每期完整权重见 `results/trend_breakout_v2/wf_weights.csv`（最新 2026-12-30），研报内展示「最新 / 全回测均值」列。历史上与 `amount_cv` 截面相关 0.977 的 `turnover_stable`、以及追涨/放量类因子均已移除；`vcp_squeeze` 归入 `CONSTRAINT_FIELDS`，仅作形态硬约束、不参与打分。
+
+### 维度命名空间（三套体系互不混用）
+
+<!-- DIMENSION_TABLES:START -->
+**打分层（6 维）**
+
+| 内部键 | 展示名 | 含义 |
+|---|---|---|
+| `score_dim_trend_quality` | 趋势质量 | 抑制暴涨透支与追高 |
+| `score_dim_vol_structure` | 波动结构 | 20 日收益波动水平（打分奖励低波，硬约束要求相对高波） |
+| `score_dim_tail_risk` | 尾部风险 | 剔除彩票型暴涨暴跌个股 |
+| `score_dim_pv_structure` | 量价结构 | 成交额稳定性与价量秩相关 |
+| `score_dim_capital_strength` | 资金强度 | 日线 OHLCV 主动买盘代理 |
+| `score_dim_value_support` | 价值支撑 | 账面市值比估值支撑 |
+
+**共振分级层（3 维）**
+
+| 内部键 | 展示名 | 含义 |
+|---|---|---|
+| `resonance_dim_technical` | 技术维 | 趋势基底 + 贴近前高 |
+| `resonance_dim_pv` | 量价维 | 波动收缩 + 不追高 |
+| `resonance_dim_value` | 价值维 | BM 中位数以上 |
+
+**条件 / 硬约束层（9 维）**
+
+| 内部键 | 展示名 | 含义 |
+|---|---|---|
+| `rule_dim_trend` | 技术趋势 | MA60 趋势基底 + 贴近 60 日高点 |
+| `rule_dim_vol` | 量能 / 波动 | VCP 收缩 + 同板块相对波动 + 量比 |
+| `rule_dim_tail` | 尾部风险 | skew20 打分（无独立硬门槛） |
+| `rule_dim_no_chase` | 不追高 | 20 日涨幅与最大单日涨幅上限 |
+| `rule_dim_capital` | 资金强度 | quiet_bid 打分（无独立硬门槛） |
+| `rule_dim_value` | 估值 / 质量 | BM 打分 + 共振分级 |
+| `rule_dim_exclude` | 排除条件 | ST / 退市 / 次新 / 停牌 / 低价 / 低流动性 / 触板 |
+| `rule_dim_financial` | 财务质量 | 公告日前视隔离的盈利与 ROE 硬过滤 |
+| `rule_dim_timing` | 风控择时 | 全 A 等权指数急跌熔断 |
+<!-- DIMENSION_TABLES:END -->
+
+> 形态与交易硬门槛集中在 `src/strategy.py::HARD_LIMITS`（`near_high_ratio=0.92`、`max_vol_surge=1.5`、`max_ret20=0.35`、`max_single_day_ret20=0.085`、`limit_up_20cm=0.195`、`limit_up_10cm=0.095`）；`CFG` 以其展开并允许覆盖。
 
 ### 财务质量硬过滤（按财报公告日 point-in-time 生效，V3.2 新增）
 
@@ -102,7 +149,7 @@ python -m src.storage info                   # 查看数据库状态（含 finan
 ### 选股与交易口径
 
 1. **可交易股票池**：沪深 A 股代码前缀（000/001/002/003/300/301/302/600/601/603/605/688/689），覆盖**主板 / 中小板（002、003）/ 创业板（300、301）/ 科创板**，仅排除北交所；再剔除名称含 ST/退市、上市不满 180 天、当日成交额 < 5000 万、收盘价 < 2 元、停牌及触板不可买入的股票；最后叠加上述 **PIT 财务质量硬过滤**。V3.2 历史累计入选：主板 73.2%、中小板 19.3%、创业板 7.0%、科创板 0.5%。
-2. **形态硬约束**：收盘 > MA60 且 MA20 > MA60；收盘 ≥ 近 60 日最高价 × 0.92；波动收缩（VCP）且 20 日波动高于**同板块**中位数（中小板 / 创业板波动天然偏高，按板块内比较避免系统性压低其入选）；量比 < 1.5、20 日涨幅 < 35%、20 日内最大单日涨幅 < 8.5%；`bm_log` 参与综合打分但不设硬门槛。
+2. **形态硬约束**：收盘 > MA60 且 MA20 > MA60；收盘 ≥ 近 60 日最高价 × 0.92；波动收缩（`vcp_squeeze > 0`）且 20 日波动 σ20 **高于同板块中位数**（`board_rel_high_vol=True`，与 `low_vol` 打分奖励低波构成「相对高波 + 波动收缩」组合；中小板 / 创业板波动天然偏高，板块内比较避免系统性压低其入选）；量比 < 1.5、20 日涨幅 < 35%、20 日内最大单日涨幅 < 8.5%（阈值见 `HARD_LIMITS`）；`bm_log` 参与综合打分但不设硬门槛。
 3. **排序与成交**：综合分降序取 Top 10 等权；T 日收盘生成信号，T+1 开盘买入，持有 10 个交易日后开盘卖出；买入成本 0.08%（佣金 0.03% + 滑点 0.05%），卖出 0.13%（佣金 0.03% + 印花税 0.05% + 滑点 0.05%）；核心候选不足 5 只则空仓。
 4. **风控择时（急跌熔断）**：每个调仓日用 T 日收盘可得的全 A 等权指数近 20 日涨跌幅判定：≥ -10% 才开新仓；跌破 -10% 则本期不新开仓（空仓观察）。历史调仓日通过率 93.2%（340 期中跳过 23 期），主要避开 2015 年股灾、2016 年初熔断、2018 年急跌、2024-02 等踩踏段。常规均线择时（MA20/MA60/MA120、宽度择时）经检验均显著拖累主策略收益，未采用。
 

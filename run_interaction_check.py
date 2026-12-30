@@ -232,7 +232,7 @@ def run():
         rows, navs = [], {}
         rets = {}
         for F, T, B in COMBOS:
-            cfg = dict(base_cfg, board_rel_vol=bool(B))
+            cfg = dict(base_cfg, board_rel_high_vol=bool(B))
             q = quality if F else None
             sigs = {}
             cand_counts = []

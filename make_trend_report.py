@@ -13,6 +13,10 @@ import pandas as pd
 
 from src.config import RESULTS_DIR
 from src.storage import DataStore
+from src.strategy import (
+    FACTOR_META, RULE_DIMENSIONS, RESONANCE_DIMENSIONS,
+    render_factor_table_html,
+)
 
 OUT = os.path.join(RESULTS_DIR, 'trend_breakout_v2')
 # 可选：本地副本路径（通过 TREND_REPORT_WIN_OUT 指定）；留空则跳过复制。
@@ -344,16 +348,46 @@ def build():
 
     # 因子 IC 表（权重列显示：最新交易日 / 全回测均值）
     ic_m = ic_is.merge(ic_oos, on='factor', suffixes=('_IS', '_OOS'))
-    ic_rows = ''
-    for _, r in ic_m.iterrows():
-        meta = s['factor_groups'][r['factor']]
-        latest_w = meta.get('latest_weight', meta.get('weight', 0.0))
-        avg_w = meta.get('avg_weight', latest_w)
-        ic_rows += (f"<tr><td><b>{r['factor']}</b></td><td>{meta['family']}</td>"
-                    f"<td>{latest_w*100:.1f}% / {avg_w*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
-                    f"<td class='pos'>{r['IC_mean_IS']:.4f}</td><td>{r['IR_IS']:.2f}</td>"
-                    f"<td class='pos'>{r['IC_mean_OOS']:.4f}</td><td>{r['IR_OOS']:.2f}</td>"
-                    f"<td>{r['IC_pos_rate_IS']*100:.1f}% / {r['IC_pos_rate_OOS']*100:.1f}%</td></tr>")
+    ic_rows = render_factor_table_html(ic_m, s['factor_groups'])
+
+    # 条件拆解表由 RULE_DIMENSIONS 单一真源生成（与打分层 SCORE_DIMENSIONS 严格区分）
+    RULE_DETAILS = {
+        'rule_dim_trend': ('趋势向上、突破前高',
+                           '收盘价 &gt; MA60 且 MA20 &gt; MA60；收盘价 ≥ 近 60 日最高价 × 0.92',
+                           '确认中期趋势基底与突破准备，不追已大幅拉升的标的'),
+        'rule_dim_vol': ('放量突破、量价配合',
+                         '近 20 日波动 &lt; 前 40 日（VCP 收缩，仅作形态约束）；量比 &lt; 1.5；成交额变异系数低',
+                         '用「量能收敛 + 波动收缩」替代「放量追涨」，规避假突破'),
+        'rule_dim_tail': ('剔除暴涨暴跌「彩票股」',
+                          'skew20 = -20 日收益偏度（权重由 Walk-Forward 逐期确定）',
+                          '偏度越低越易出现暴涨透支，负偏度打分显著提升样本内外夏普'),
+        'rule_dim_no_chase': ('排除高位接盘',
+                              '20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%',
+                              '抑制暴涨透支与触板买不进的标的'),
+        'rule_dim_capital': ('主力承接而非追高',
+                             'quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）',
+                             '识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号'),
+        'rule_dim_value': ('低估值、排除异常',
+                           'BM（账面市值比）参与综合打分并用于共振分级；vp_corr5 归属量价结构维',
+                           '价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）'),
+        'rule_dim_exclude': ('排除 ST / 亏损 / 停牌 / 次新',
+                             '非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板',
+                             '基础风控（ST 用当前名称近似，见风险提示）'),
+        'rule_dim_financial': ('排除亏损、ROE 为负的劣质公司',
+                               f'{fin_rule}',
+                               '财报公告日 point-in-time 硬过滤，杜绝未来函数；最新通过率 '
+                               f'{pct(fin_pass_latest, 1) if fin_pass_latest is not None else "—"}，'
+                               f'调仓日均值 {pct(fin_pass_avg, 1) if fin_pass_avg is not None else "—"}'),
+        'rule_dim_timing': ('系统性急跌时空仓避险',
+                            '全 A 等权指数近 20 日涨跌幅 ≥ -10% 才开新仓；跌破则本期不新开仓（空仓观察）',
+                            '避开踩踏式下跌；常态弱势仍保留低波价值防御 alpha'),
+    }
+    rule_rows = ''.join(
+        f'<tr data-dim="{k}"><td>{RULE_DIMENSIONS[k]["label"]}</td>'
+        f'<td>{RULE_DETAILS[k][0]}</td><td>{RULE_DETAILS[k][1]}</td>'
+        f'<td>{RULE_DETAILS[k][2]}</td></tr>'
+        for k in RULE_DIMENSIONS
+    )
 
     # 绩效对比表
     perf_rows = ''
@@ -485,15 +519,7 @@ V3.2 在 V3.1（Walk-Forward 滚动权重替代固定权重）基础上，新增
 <h3>需求拆解（技术面 + 量价 + 尾部风险 + 资金 + 估值 + 排除条件）</h3>
 <table>
 <tr><th>维度</th><th>原始意图</th><th>转化条件（V3.2）</th><th>作用</th></tr>
-<tr><td>技术趋势</td><td>趋势向上、突破前高</td><td>收盘价 &gt; MA60 且 MA20 &gt; MA60；收盘价 ≥ 近 60 日最高价 × 0.92</td><td>确认中期趋势基底与突破准备，不追已大幅拉升的标的</td></tr>
-<tr><td>量能 / 波动</td><td>放量突破、量价配合</td><td>近 20 日波动 &lt; 前 40 日（VCP 收缩，仅作形态约束）；量比 &lt; 1.5；成交额变异系数低</td><td>用「量能收敛 + 波动收缩」替代「放量追涨」，规避假突破</td></tr>
-<tr><td>尾部风险</td><td>剔除暴涨暴跌「彩票股」</td><td>skew20 = -20 日收益偏度（权重由 Walk-Forward 逐期确定）</td><td>偏度越低越易出现暴涨透支，负偏度打分显著提升样本内外夏普</td></tr>
-<tr><td>不追高</td><td>排除高位接盘</td><td>20 日涨幅 &lt; 35%；20 日内最大单日涨幅 &lt; 8.5%</td><td>抑制暴涨透支与触板买不进的标的</td></tr>
-<tr><td>资金强度</td><td>主力承接而非追高</td><td>quiet_bid：收盘位置 5 日均值 × 缩量承接 5 日均值（日线 OHLCV 代理）</td><td>识别温和吸筹，规避 CMF/放量型指标在 A 股短周期的负向信号</td></tr>
-<tr><td>估值 / 质量</td><td>低估值、排除异常</td><td>BM（账面市值比）参与综合打分（权重由 Walk-Forward 逐期确定）并用于共振分级；alpha13 量价结构得分</td><td>价值与稳健性支撑，降低组合回撤（不设 BM 硬门槛，避免误杀中小板 / 创业板成长股）</td></tr>
-<tr><td>排除条件</td><td>排除 ST / 亏损 / 停牌 / 次新</td><td>非 ST/*ST/退市、上市满 180 天、非停牌、收盘价 ≥ 2 元、成交额 ≥ 5000 万、剔除触板</td><td>基础风控（ST 用当前名称近似，见风险提示）</td></tr>
-<tr><td>财务质量</td><td>排除亏损、ROE 为负的劣质公司</td><td>{fin_rule}</td><td>财报公告日 point-in-time 硬过滤，杜绝未来函数；最新通过率 {pct(fin_pass_latest, 1) if fin_pass_latest is not None else '—'}，调仓日均值 {pct(fin_pass_avg, 1) if fin_pass_avg is not None else '—'}</td></tr>
-<tr><td>风控择时</td><td>系统性急跌时空仓避险</td><td>全 A 等权指数近 20 日涨跌幅 ≥ -10% 才开新仓；跌破则本期不新开仓（空仓观察）</td><td>避开踩踏式下跌；常态弱势仍保留低波价值防御 alpha</td></tr>
+{rule_rows}
 </table>
 <h3>组合公式</h3>
 <div class="formula">Score_t = Σ(w_i,t × rank_z(factor_i,t))   [8 因子 / 6 维；w_i,t 由 Walk-Forward 滚动 ICIR 确定]
@@ -507,7 +533,7 @@ V3.2 在 V3.1（Walk-Forward 滚动权重替代固定权重）基础上，新增
 <p class="small"><b>财务质量硬过滤（point-in-time）</b>：{fin_rule}
 财报数据来自东方财富业绩报表 RPT_LICO_FN_CPD 的 <code>NOTICE_DATE</code>（公告日，而非会被后续季报刷新的 UPDATE_DATE），逐报告期写入 DuckDB <code>financials</code> 表（当前 {fin_rows_n:,} 条 / {fin_codes_n:,} 只股票，最新报告期 {fin_latest_period}）。
 计算方式：{finf.get('roe_metric', '')}。公告日严格早于 T，T 日尚未公告的财报绝不使用；历史修正稿按最新披露值回填，存在轻微重述误差。默认门槛为 ROE 为正 + 非亏损（0%）；更严格的 5% / 7% 阈值在对照中仅提升样本外、样本内收益与回撤变差，故未设为默认，可在 <code>FIN_CFG</code> 中调整后重跑验证。</p>
-<p class="small"><b>共振分级</b>：技术维（趋势基底 + 贴近前高）、量价维（波动收缩 + 不追高）、价值维（BM 中位数以上）三维同时满足 = 🔥三维共振；满足两维 = ✅双维共振；一维 = 🟡单维达标。</p>
+<p class="small"><b>共振分级（resonance_dim_*，与打分 6 维 score_dim_* 独立）</b>：{'、'.join(f"{v['label']}（{v['desc']}）" for v in RESONANCE_DIMENSIONS.values())} 三维同时满足 = 🔥三维共振；满足两维 = ✅双维共振；一维 = 🟡单维达标。</p>
 </section>
 
 <section id="s2">
@@ -520,7 +546,7 @@ w_i(T)   = max(ICIR_i(T), 0) / Σ max(ICIR_j(T), 0)，单因子上限 {pct(wf_ca
 <tr><th>因子</th><th>维度</th><th>权重（最新/均值）</th><th>定义</th><th>样本内 IC</th><th>样本内 IR</th><th>样本外 IC</th><th>样本外 IR</th><th>IC 正率 IS/OOS</th></tr>
 {ic_rows}
 </table>
-<p class="small">上表权重列为「最新交易日权重 / 全回测期均值（含等权预热期）」；最新的各因子权重见 <code>results/trend_breakout_v2/wf_weights.csv</code>。8 个打分因子在样本内与样本外 IC 全部为正；其中 <b>amount_cv、skew20、alpha13</b> 为长期核心贡献，<b>skew20</b> 样本内外 IR 均超过 0.5。已删除与 amount_cv 高度共线的 turnover_stable，并将 vcp_squeeze 移出打分层。</p>
+<p class="small">上表权重列为「最新交易日权重 / 全回测期均值（含等权预热期）」；最新的各因子权重见 <code>results/trend_breakout_v2/wf_weights.csv</code>。8 个打分因子在样本内与样本外 IC 全部为正；其中 <b>amount_cv、skew20、vp_corr5</b> 为长期核心贡献，<b>skew20</b> 样本内外 IR 均超过 0.5。已删除与 amount_cv 高度共线的 turnover_stable，并将 <code>vcp_squeeze</code> 归入 CONSTRAINT_FIELDS 仅作形态约束；「波动结构」维打分奖励低波、硬约束要求 σ20 高于同板块中位数，两者为「相对高波 + 波动收缩」组合。</p>
 <div class="grid2">
 <div><h3>单因子 IC 对比（样本内 vs 样本外）</h3>{ic_svg}</div>
 <div><h3>分年度收益对比（%）</h3>{year_svg}</div>

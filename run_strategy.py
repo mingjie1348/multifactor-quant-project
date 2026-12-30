@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
     START_EVAL, IS_END, OOS_START, CFG, FIN_CFG, FACTOR_GROUPS, FACTOR_NAMES, WF_CFG,
+    factor_meta_dict,
     load_panels, load_financials, financial_quality_filter, cs_rank_z, build_inst_info,
     universe_at, simulate, performance, yearly_returns, excess_stats, compute_factors,
     composite_score, evaluate_factors, select_stocks, board_of, timing_signal,
@@ -278,16 +279,7 @@ def run():
         'last_ma': last_ma,
     }
 
-    factor_meta = {}
-    for k, (family, desc) in FACTOR_GROUPS.items():
-        factor_meta[k] = {
-            'family': family, 'desc': desc,
-            'weight': float(wf_latest[k]),       # 最新交易日权重（兼容旧字段名）
-            'latest_weight': float(wf_latest[k]),
-            'avg_weight': float(wf_avg[k]),
-            'min_weight': float(wf[k].min()),
-            'max_weight': float(wf[k].max()),
-        }
+    factor_meta = factor_meta_dict(wf_latest, wf_avg, wf)
     weighting = {
         'type': 'walk_forward_rolling_icir',
         'method': WF_CFG['method'],

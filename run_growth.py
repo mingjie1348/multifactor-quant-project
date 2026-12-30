@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from src.config import RESULTS_DIR
 from src.strategy import (
     START_EVAL, IS_END, OOS_START, CFG, GROWTH_CFG, GROWTH_WF_CFG, GROWTH_FIN_CFG, GROWTH_PREFIX,
-    FACTOR_GROUPS, FACTOR_NAMES, load_panels, cs_rank_z,
+    FACTOR_GROUPS, FACTOR_NAMES, load_panels, cs_rank_z, factor_meta_dict,
     build_inst_info, universe_at, simulate, performance, yearly_returns, excess_stats,
     compute_factors, composite_score, evaluate_factors, select_stocks, board_of, growth_pool,
     factor_ic_table, walk_forward_weights,
@@ -217,16 +217,7 @@ def run():
     nav_df['timing_ok'] = timing_ok.astype(int)
     nav_df.to_csv(os.path.join(OUT_DIR, 'nav_curves.csv'))
 
-    factor_meta = {}
-    for k, (family, desc) in FACTOR_GROUPS.items():
-        factor_meta[k] = {
-            'family': family, 'desc': desc,
-            'weight': float(wf_latest[k]),
-            'latest_weight': float(wf_latest[k]),
-            'avg_weight': float(wf_avg[k]),
-            'min_weight': float(wf[k].min()),
-            'max_weight': float(wf[k].max()),
-        }
+    factor_meta = factor_meta_dict(wf_latest, wf_avg, wf)
     weighting = {
         'type': 'walk_forward_rolling_icir',
         'method': GROWTH_WF_CFG['method'],

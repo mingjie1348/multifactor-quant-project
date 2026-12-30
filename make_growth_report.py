@@ -15,6 +15,7 @@ import pandas as pd
 from make_trend_report import svg_line, svg_bars, pct, num, clean_records, REPORT_CSS
 from src.config import RESULTS_DIR
 from src.storage import DataStore
+from src.strategy import render_factor_table_html
 
 OUT = os.path.join(RESULTS_DIR, 'growth_board')
 WIN_OUT = os.environ.get('GROWTH_REPORT_WIN_OUT', '')
@@ -82,16 +83,7 @@ def build():
 
     # 因子 IC 表（权重列显示：最新交易日 / 全回测均值）
     ic_m = ic_is.merge(ic_oos, on='factor', suffixes=('_IS', '_OOS'))
-    ic_rows = ''
-    for _, r in ic_m.iterrows():
-        meta = s['factor_groups'][r['factor']]
-        latest_w = meta.get('latest_weight', meta.get('weight', 0.0))
-        avg_w = meta.get('avg_weight', latest_w)
-        ic_rows += (f"<tr><td><b>{r['factor']}</b></td><td>{meta['family']}</td>"
-                    f"<td>{latest_w*100:.1f}% / {avg_w*100:.1f}%</td><td class='mono'>{meta['desc']}</td>"
-                    f"<td class='pos'>{r['IC_mean_IS']:.4f}</td><td>{r['IR_IS']:.2f}</td>"
-                    f"<td class='pos'>{r['IC_mean_OOS']:.4f}</td><td>{r['IR_OOS']:.2f}</td>"
-                    f"<td>{r['IC_pos_rate_IS']*100:.1f}% / {r['IC_pos_rate_OOS']*100:.1f}%</td></tr>")
+    ic_rows = render_factor_table_html(ic_m, s['factor_groups'])
 
     # 绩效对比
     perf_rows = ''
@@ -238,7 +230,7 @@ Score_t = Σ(w_i,t × rank_z(factor_i,t))  [成长池内 Walk-Forward 滚动 ICI
 <div><h3>单因子 IC 对比（成长池）</h3>{ic_svg}</div>
 <div><h3>分年度收益对比（%）</h3>{year_svg}</div>
 </div>
-<p class="src">成长池内 alpha13 / amount_cv / maxret20 / skew20 IC 均高于全市场，说明量价结构与尾部风险因子在成长板块更有效；bm_log 在成长池内 IC 仍为正但多空差较弱（样本内 G5-G1 为负），仅作分散化保留。</p>
+<p class="src">成长池内 vp_corr5 / amount_cv / maxret20 / skew20 IC 均高于全市场，说明量价结构与尾部风险因子在成长板块更有效；bm_log 在成长池内 IC 仍为正但多空差较弱（样本内 G5-G1 为负），仅作分散化保留。</p>
 </section>
 
 <section id="s3">

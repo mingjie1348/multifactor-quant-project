@@ -339,7 +339,7 @@ def main():
         cond_near = c >= hi60 * CFG['near_high_ratio']
         lv = f['low_vol'].loc[t]
         lv_u = lv[U[i]]
-        if CFG.get('board_rel_vol', True):
+        if CFG.get('board_rel_high_vol', CFG.get('board_rel_vol', True)):
             thr_in = lv_u.groupby(board_of(lv_u.index)).transform('median')
             thr = pd.Series(np.nan, index=codes, dtype=np.float64)
             thr.loc[thr_in.index] = thr_in.to_numpy(dtype=np.float64)

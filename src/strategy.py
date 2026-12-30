@@ -3,13 +3,18 @@ A股低波缩量突破主策略（V3.2，唯一正式策略）
 ============================================
 仅保留经过样本内（2013~2023）定参、样本外（2024+）验证有效的因子与形态条件：
 
-因子群（8 个正向因子 / 6 大维度，按 rank-z 加权合成综合分）：
-  趋势质量  : maxret20（-20日最大单日涨幅，抑制暴涨透支）、rev_20（-20日涨幅）
-  波动收敛  : low_vol（-20日日收益标准差）
+因子群（8 个正向因子 / 6 大打分维度，按 rank-z 加权合成综合分）：
+  趋势质量  : maxret20（-20日最大单日涨幅，抑制暴涨透支）、rev20（-20日涨幅）
+  波动结构  : low_vol（-20日日收益标准差）
   尾部风险  : skew20（-20日日收益偏度，剔除「彩票型」暴涨暴跌个股）
-  量价结构  : amount_cv（-成交额20日变异系数）、alpha13（量价负相关）
+  量价结构  : amount_cv（-成交额20日变异系数）、vp_corr5（价量秩相关 5 日均值）
   资金强度  : quiet_bid（收盘位置 × 缩量承接，仅用日线 OHLCV 的主动买盘代理）
   价值支撑  : bm_log（log 账面市值比 BM）
+
+维度命名空间（三套体系互不混用）：
+  score_dim_*      : 打分层 6 维，见 SCORE_DIMENSIONS
+  resonance_dim_*  : 共振分级 3 维，见 RESONANCE_DIMENSIONS
+  rule_dim_*       : 条件/硬约束层维度，见 RULE_DIMENSIONS
 
 V3.1 权重机制（替代 V3.0 固定权重）：
   每个调仓日 T，仅使用 T 时点已到期的历史 10 日持有 Rank IC（T+1 开盘买入 → T+11 开盘卖出，
@@ -31,14 +36,15 @@ V3.2 财务质量硬过滤（按财报公告日 point-in-time 生效，替代未
   逐报告期写入 DuckDB financials 表；公告日严格早于信号日 T，杜绝未来信息。
   注：财务数值为最新披露口径快照，历史修正稿可能带入轻微重述误差（见报告风险提示）。
 
-形态硬约束（vcp_squeeze 仅作形态约束，不参与打分）：
+形态硬约束（vcp_squeeze 归入 CONSTRAINT_FIELDS，仅作形态约束，不参与打分）：
   中期趋势基底（close > MA60 且 MA20 > MA60）
   + 贴近 60 日高点（≥ 0.92×）+ 波动收缩 + 不追高（量比 < 1.5、20 日涨幅 < 35%）
   + 股票池过滤（沪深 A 股，含主板 / 中小板 / 创业板 / 科创板，排除北交所；非 ST/退市、
     上市≥180 天、成交额≥5000 万、价≥2 元、剔除涨停）
   + BM ≥ 池中位数 → 综合分 Top 10 等权持有。
-  波动收敛门槛按<b>同板块中位数</b>比较（board_rel_vol=True）：中小板 / 创业板波动天然高于主板，
-  用全市场中位数会系统性压低其入选；同板块比较保留至今。
+  波动门槛按<b>同板块中位数</b>比较（board_rel_high_vol=True，即要求 σ20 高于同板块
+  中位数，与 low_vol 打分奖励低波形成「相对高波 + 波动收缩」组合）：中小板 / 创业板
+  波动天然高于主板，用全市场中位数会系统性压低其入选；同板块比较保留至今。
 
 交易与回测口径（杜绝前视偏差）：
   T 日收盘用 T 日及之前数据计算因子与信号；T+1 日开盘成交；持有 hold 个交易日；
@@ -105,18 +111,125 @@ def board_of(codes) -> pd.Series:
         out[s.str.startswith(BOARD_PREFIX[name])] = name
     return out
 
-# 主策略因子群：名称 -> (维度, 说明)；权重不再手工固定，由 Walk-Forward 滚动 ICIR 引擎逐期确定
-FACTOR_GROUPS = {
-    'maxret20':  ('趋势质量', '-max(20日单日涨幅)，抑制暴涨/涨停透支'),
-    'rev_20':    ('趋势质量', '-20日累计涨幅，避免追高'),
-    'low_vol':   ('波动收敛', '-20日日收益标准差'),
-    'skew20':    ('尾部风险', '-20日日收益偏度，剔除彩票型个股'),
-    'amount_cv': ('量价结构', '-20日成交额变异系数（量能稳定）'),
-    'alpha13':   ('量价结构', '-(rank(close)×rank(volume)) 5日均值'),
-    'quiet_bid': ('资金强度', '收盘位置5日均值 × 缩量承接5日均值'),
-    'bm_log':    ('价值支撑', 'log(账面市值比 BM)'),
+# ---------------------------------------------------------------------------
+# 维度命名空间：三套体系同名异义问题通过内部键前缀彻底隔离，展示层仍用中文 label
+# ---------------------------------------------------------------------------
+SCORE_DIMENSIONS = {
+    'score_dim_trend_quality':    {'label': '趋势质量', 'desc': '抑制暴涨透支与追高'},
+    'score_dim_vol_structure':    {'label': '波动结构', 'desc': '20 日收益波动水平（打分奖励低波，硬约束要求相对高波）'},
+    'score_dim_tail_risk':        {'label': '尾部风险', 'desc': '剔除彩票型暴涨暴跌个股'},
+    'score_dim_pv_structure':     {'label': '量价结构', 'desc': '成交额稳定性与价量秩相关'},
+    'score_dim_capital_strength': {'label': '资金强度', 'desc': '日线 OHLCV 主动买盘代理'},
+    'score_dim_value_support':    {'label': '价值支撑', 'desc': '账面市值比估值支撑'},
 }
-FACTOR_NAMES = list(FACTOR_GROUPS)
+RESONANCE_DIMENSIONS = {
+    'resonance_dim_technical': {'label': '技术维', 'desc': '趋势基底 + 贴近前高'},
+    'resonance_dim_pv':        {'label': '量价维', 'desc': '波动收缩 + 不追高'},
+    'resonance_dim_value':     {'label': '价值维', 'desc': 'BM 中位数以上'},
+}
+RULE_DIMENSIONS = {
+    'rule_dim_trend':     {'label': '技术趋势', 'desc': 'MA60 趋势基底 + 贴近 60 日高点'},
+    'rule_dim_vol':       {'label': '量能 / 波动', 'desc': 'VCP 收缩 + 同板块相对波动 + 量比'},
+    'rule_dim_tail':      {'label': '尾部风险', 'desc': 'skew20 打分（无独立硬门槛）'},
+    'rule_dim_no_chase':  {'label': '不追高', 'desc': '20 日涨幅与最大单日涨幅上限'},
+    'rule_dim_capital':   {'label': '资金强度', 'desc': 'quiet_bid 打分（无独立硬门槛）'},
+    'rule_dim_value':     {'label': '估值 / 质量', 'desc': 'BM 打分 + 共振分级'},
+    'rule_dim_exclude':   {'label': '排除条件', 'desc': 'ST / 退市 / 次新 / 停牌 / 低价 / 低流动性 / 触板'},
+    'rule_dim_financial': {'label': '财务质量', 'desc': '公告日前视隔离的盈利与 ROE 硬过滤'},
+    'rule_dim_timing':    {'label': '风控择时', 'desc': '全 A 等权指数急跌熔断'},
+}
+
+# 纯约束字段：在 compute_factors 中计算，但不进入 FACTOR_GROUPS / IC / WF 权重
+CONSTRAINT_FIELDS = ('vcp_squeeze',)
+CONSTRAINT_META = {
+    'vcp_squeeze': {
+        'dim_key': 'rule_dim_vol', 'label': 'VCP 波动收缩',
+        'formula': '1 - σ20(ret.shift(2)) / σ40(ret.shift(22))',
+        'window': '20 / 40（各前移 2 日）', 'source': 'close(前复权)',
+        'in_score': False, 'desc': '中期波动收缩形态，仅作硬约束（> 0）',
+    },
+}
+
+# 因子元数据单一真源：README 因子表、研报因子表、summary.json factor_groups 均由本表派生
+FACTOR_META = {
+    'maxret20': {
+        'dim_key': 'score_dim_trend_quality', 'label': '趋势质量',
+        'desc': '-max(20日单日涨幅)，抑制暴涨/涨停透支',
+        'formula': '-ret.rolling(20).max()', 'window': '20 日',
+        'direction': '正向（对单日最大涨幅取负）', 'source': 'close(前复权)',
+        'in_score': True, 'used_in_constraints': True,
+        'constraint_note': 'cond_no_chase 要求 > -max_single_day_ret20',
+    },
+    'rev20': {
+        'dim_key': 'score_dim_trend_quality', 'label': '趋势质量',
+        'desc': '-20日累计涨幅，避免追高',
+        'formula': '1 - close / close.shift(20)', 'window': '20 日',
+        'direction': '正向（对 20 日涨幅取负）', 'source': 'close(前复权)',
+        'in_score': True, 'used_in_constraints': True,
+        'constraint_note': 'cond_no_chase 要求 20 日涨幅 < max_ret20',
+    },
+    'low_vol': {
+        'dim_key': 'score_dim_vol_structure', 'label': '波动结构',
+        'desc': '-20日日收益标准差',
+        'formula': '-ret.rolling(20).std()', 'window': '20 日',
+        'direction': '正向（对 σ20 取负）', 'source': 'close(前复权)',
+        'in_score': True, 'used_in_constraints': True,
+        'constraint_note': 'cond_vcp 要求 σ20 高于同板块中位数',
+    },
+    'skew20': {
+        'dim_key': 'score_dim_tail_risk', 'label': '尾部风险',
+        'desc': '-20日日收益偏度，剔除彩票型个股',
+        'formula': '-ret.rolling(20).skew()', 'window': '20 日',
+        'direction': '正向（对偏度取负）', 'source': 'close(前复权)',
+        'in_score': True, 'used_in_constraints': False, 'constraint_note': '',
+    },
+    'amount_cv': {
+        'dim_key': 'score_dim_pv_structure', 'label': '量价结构',
+        'desc': '-20日成交额变异系数（量能稳定）',
+        'formula': '-σ20(amount) / (μ20(amount) + 1e-8)', 'window': '20 日',
+        'direction': '正向（对变异系数取负）', 'source': 'amount',
+        'in_score': True, 'used_in_constraints': False, 'constraint_note': '',
+    },
+    'vp_corr5': {
+        'dim_key': 'score_dim_pv_structure', 'label': '量价结构',
+        'desc': '-(rank(close)×rank(volume)) 5日均值',
+        'formula': '-(rank_c × rank_v).rolling(5).mean()', 'window': '5 日（截面秩）',
+        'direction': '正向（对价量秩相关取负）', 'source': 'close / volume(前复权)',
+        'in_score': True, 'used_in_constraints': False, 'constraint_note': '',
+    },
+    'quiet_bid': {
+        'dim_key': 'score_dim_capital_strength', 'label': '资金强度',
+        'desc': '收盘位置5日均值 × 缩量承接5日均值',
+        'formula': 'mean5(close_pos) × mean5(-log((amount+1)/(前20日均额+1)))',
+        'window': '5 日 / 20 日基准', 'direction': '正向',
+        'source': 'close / high / low / amount',
+        'in_score': True, 'used_in_constraints': False, 'constraint_note': '',
+    },
+    'bm_log': {
+        'dim_key': 'score_dim_value_support', 'label': '价值支撑',
+        'desc': 'log(账面市值比 BM = 1/PB)',
+        'formula': 'log(bm.where(bm > 0))', 'window': '时点（PB 前向填充）',
+        'direction': '正向', 'source': 'bm = 1/PB',
+        'in_score': True, 'used_in_constraints': True,
+        'constraint_note': 'cond_value 要求 ≥ 可交易池 BM 中位数',
+    },
+}
+# 旧名 -> 新名映射：保证过渡期读取历史 results/*.csv 与旧 summary.json 不中断
+FACTOR_NAME_ALIASES = {'rev_20': 'rev20', 'alpha13': 'vp_corr5'}
+# 兼容视图：name -> (维度中文名, 说明)，供旧调用方按元组解包
+FACTOR_GROUPS = {k: (v['label'], v['desc']) for k, v in FACTOR_META.items()}
+FACTOR_NAMES = list(FACTOR_META)
+FACTOR_DIM_KEYS = {k: v['dim_key'] for k, v in FACTOR_META.items()}
+
+# 形态/交易硬门槛单一真源（原散落在 select_stocks / universe_at 中的魔数）
+HARD_LIMITS = {
+    'near_high_ratio': 0.92,      # 收盘 ≥ 近 60 日最高价 × 0.92
+    'max_vol_surge': 1.5,         # 突破日量比上限
+    'max_ret20': 0.35,            # 20 日涨幅上限
+    'max_single_day_ret20': 0.085,  # 20 日内最大单日涨幅上限（等价于 maxret20 > -0.085）
+    'limit_up_20cm': 0.195,       # 创业板 / 科创板涨停判定
+    'limit_up_10cm': 0.095,       # 主板 / 中小板涨停判定
+}
 
 # 财务质量硬过滤（按财报公告日 point-in-time 生效）
 FIN_CFG = {
@@ -155,10 +268,8 @@ CFG = {
     'exclude_limit_up': True,  # 剔除当日触板买不进的股票
     'buy_cost': 0.0008,        # 佣金 0.03% + 滑点 0.05%
     'sell_cost': 0.0013,       # 佣金 0.03% + 印花税 0.05% + 滑点 0.05%
-    'near_high_ratio': 0.92,   # 收盘价 ≥ 近60日最高价 × 0.92（突破准备）
-    'max_vol_surge': 1.5,      # 突破日量比上限（不追放巨量）
-    'max_ret20': 0.35,         # 20日涨幅上限（不追高）
-    'board_rel_vol': True,     # 波动收敛门槛按同板块中位数比较（避免系统性压低创业板/中小板）
+    **HARD_LIMITS,             # near_high_ratio / max_vol_surge / max_ret20 / max_single_day_ret20 / limit_up_*
+    'board_rel_high_vol': True,  # σ20 高于同板块中位数（避免系统性压低创业板/中小板）
     'market_timing': 'crash',  # 风控择时：crash=全A等权指数20日跌幅熔断；ma20=指数>MA20（成长策略用）
     'timing_window': 20,       # 择时回看窗口（20 个交易日）
     'timing_drop_threshold': -0.10,  # 急跌熔断阈值：20日涨跌幅 ≤ -10% 时本期不新开仓
@@ -389,7 +500,8 @@ def universe_at(date, raw: dict, inst: pd.DataFrame, cfg: dict, u_cache: dict | 
         prev_c = (raw['prev_close'] if 'prev_close' in raw else raw['close'].shift(1)).loc[ts]
         ret = c / prev_c - 1
         hi = raw['high'].loc[ts]
-        lim = np.where(codes.str.startswith(('300', '301', '302', '688', '689')), 0.195, 0.095)
+        lim = np.where(codes.str.startswith(('300', '301', '302', '688', '689')),
+                       HARD_LIMITS['limit_up_20cm'], HARD_LIMITS['limit_up_10cm'])
         limit_up = (ret >= lim) & (c >= hi * 0.999)
         ok &= ~limit_up
     if u_cache is not None:
@@ -398,7 +510,7 @@ def universe_at(date, raw: dict, inst: pd.DataFrame, cfg: dict, u_cache: dict | 
 
 
 def compute_factors(raw: dict) -> dict[str, pd.DataFrame]:
-    """计算主策略 8 个打分因子 + vcp_squeeze（仅形态约束），均为 float32 宽表，正向=越大越好。"""
+    """计算主策略 8 个打分因子 + CONSTRAINT_FIELDS（仅形态约束），均为 float32 宽表，正向=越大越好。"""
     c = raw['close'].astype(np.float32)
     h = raw['high'].astype(np.float32)
     low_p = raw['low'].astype(np.float32)
@@ -408,7 +520,7 @@ def compute_factors(raw: dict) -> dict[str, pd.DataFrame]:
 
     f: dict[str, pd.DataFrame] = {}
     f['maxret20'] = (-ret.rolling(20).max()).astype(np.float32)
-    f['rev_20'] = (1 - c / c.shift(20)).astype(np.float32)
+    f['rev20'] = (1 - c / c.shift(20)).astype(np.float32)
     f['low_vol'] = (-ret.rolling(20).std()).astype(np.float32)
     f['skew20'] = (-ret.rolling(20).skew()).astype(np.float32)
     v20 = ret.shift(2).rolling(20).std()
@@ -417,7 +529,7 @@ def compute_factors(raw: dict) -> dict[str, pd.DataFrame]:
     f['amount_cv'] = (-(a.rolling(20).std() / (a.rolling(20).mean() + 1e-8))).astype(np.float32)
     rank_c = c.rank(axis=1)
     rank_v = v.rank(axis=1)
-    f['alpha13'] = (-(rank_c * rank_v).rolling(5).mean()).astype(np.float32)
+    f['vp_corr5'] = (-(rank_c * rank_v).rolling(5).mean()).astype(np.float32)
 
     close_pos = ((c - low_p) / (h - low_p).replace(0, np.nan)).fillna(0.5).clip(0, 1)
     quiet_vol = -np.log((a + 1) / (a.shift(1).rolling(20).mean() + 1))
@@ -575,13 +687,88 @@ def evaluate_factors(f: dict, raw: dict, rebal_dates, hold: int, cols=None) -> p
             except ValueError:
                 continue
         gm = pd.DataFrame(grp).mean().to_numpy() if grp else np.full(5, np.nan)
-        rows.append({'factor': name, 'family': FACTOR_GROUPS[name][0],
+        rows.append({'factor': name, 'family': FACTOR_META[name]['label'],
                      'IC_mean': mean_ic, 'IC_std': std_ic,
                      'IR': mean_ic / std_ic if std_ic > 0 else np.nan,
                      'IC_pos_rate': float((ic > 0).mean()), 'n_periods': len(ic),
                      'G1': gm[0], 'G2': gm[1], 'G3': gm[2], 'G4': gm[3], 'G5': gm[4],
                      'G5_minus_G1': gm[4] - gm[0]})
     return pd.DataFrame(rows)
+
+
+def factor_meta_dict(wf_latest=None, wf_avg=None, wf=None) -> dict:
+    """从 FACTOR_META 派生 summary.json 的 factor_groups（单一真源）。"""
+    out = {}
+    for name, m in FACTOR_META.items():
+        d = {
+            'family': m['label'], 'desc': m['desc'],
+            'dim_key': m['dim_key'], 'formula': m['formula'],
+            'window': m['window'], 'direction': m['direction'],
+            'source': m['source'], 'in_score': m['in_score'],
+            'used_in_constraints': m['used_in_constraints'],
+        }
+        if wf_latest is not None:
+            d['weight'] = float(wf_latest[name])
+            d['latest_weight'] = float(wf_latest[name])
+        if wf_avg is not None:
+            d['avg_weight'] = float(wf_avg[name])
+        if wf is not None:
+            d['min_weight'] = float(wf[name].min())
+            d['max_weight'] = float(wf[name].max())
+        out[name] = d
+    return out
+
+
+def render_factor_table_html(ic_m: pd.DataFrame, factor_meta: dict) -> str:
+    """从 FACTOR_META + 因子 IC / 权重派生研报因子表行（单一真源）。"""
+    rows = ''
+    for _, r in ic_m.iterrows():
+        name = FACTOR_NAME_ALIASES.get(str(r['factor']), str(r['factor']))
+        meta = factor_meta.get(name, factor_meta.get(r['factor'], {}))
+        m = FACTOR_META[name]
+        latest_w = meta.get('latest_weight', meta.get('weight', 0.0))
+        avg_w = meta.get('avg_weight', latest_w)
+        rows += (f"<tr><td><b>{name}</b></td><td>{m['label']}</td>"
+                 f"<td>{latest_w*100:.1f}% / {avg_w*100:.1f}%</td><td class='mono'>{m['desc']}</td>"
+                 f"<td class='pos'>{r['IC_mean_IS']:.4f}</td><td>{r['IR_IS']:.2f}</td>"
+                 f"<td class='pos'>{r['IC_mean_OOS']:.4f}</td><td>{r['IR_OOS']:.2f}</td>"
+                 f"<td>{r['IC_pos_rate_IS']*100:.1f}% / {r['IC_pos_rate_OOS']*100:.1f}%</td></tr>")
+    return rows
+
+
+def render_factor_table_md() -> str:
+    """从 FACTOR_META 派生 README Markdown 因子定义表。"""
+    lines = ['| 维度（score_dim_*） | 因子 | 定义 | 计算口径 | 窗口 | 方向 | 数据来源 | 打分/约束 |',
+             '|---|---|---|---|---|---|---|---|']
+    for name, m in FACTOR_META.items():
+        role = '打分 + 硬约束' if m['used_in_constraints'] else '仅打分'
+        lines.append(f"| {m['label']} (`{m['dim_key']}`) | `{name}` | {m['desc']} | "
+                     f"`{m['formula']}` | {m['window']} | {m['direction']} | {m['source']} | {role} |")
+    lines.append('')
+    lines.append('纯约束字段（不参与打分 / 无 IC / 无权重）：')
+    lines.append('')
+    lines.append('| 字段 | 维度 | 计算口径 | 窗口 | 用途 |')
+    lines.append('|---|---|---|---|---|')
+    for name, m in CONSTRAINT_META.items():
+        lines.append(f"| `{name}` | {m['label']} (`{m['dim_key']}`) | `{m['formula']}` | "
+                     f"{m['window']} | {m['desc']} |")
+    return '\n'.join(lines)
+
+
+def render_dimension_tables_md() -> str:
+    """从三套维度命名空间派生 README 维度层级说明。"""
+    out = []
+    for title, namespace in (('打分层（6 维）', SCORE_DIMENSIONS),
+                             ('共振分级层（3 维）', RESONANCE_DIMENSIONS),
+                             ('条件 / 硬约束层（9 维）', RULE_DIMENSIONS)):
+        out.append(f'**{title}**')
+        out.append('')
+        out.append('| 内部键 | 展示名 | 含义 |')
+        out.append('|---|---|---|')
+        for k, v in namespace.items():
+            out.append(f"| `{k}` | {v['label']} | {v['desc']} |")
+        out.append('')
+    return '\n'.join(out)
 
 
 def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, pool=None,
@@ -612,15 +799,16 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, p
     cond_trend = (c > ma60) & (ma20 > ma60)
     cond_near = c >= hi60 * cfg['near_high_ratio']
     lv = f['low_vol'].loc[date]
-    if cfg.get('board_rel_vol', True):
+    # 兼容历史 cfg 中的 board_rel_vol 键；新键 board_rel_high_vol 明确表达「σ20 高于同板块中位数」
+    if cfg.get('board_rel_high_vol', cfg.get('board_rel_vol', True)):
         thr = (lv[u].groupby(board_of(lv[u].index)).transform('median')
                .reindex(lv.index).fillna(lv[u].median()))
     else:
         thr = lv[u].median()
-    cond_vcp = (f['vcp_squeeze'].loc[date] > 0) & (lv > thr)
+    cond_vcp = (f[CONSTRAINT_FIELDS[0]].loc[date] > 0) & (lv > thr)
     cond_no_chase = (vol_ratio < cfg['max_vol_surge']) & \
                     (c / c20 - 1 < cfg['max_ret20']) & \
-                    (f['maxret20'].loc[date] > -0.085)
+                    (f['maxret20'].loc[date] > -HARD_LIMITS['max_single_day_ret20'])
     cond_value = f['bm_log'].loc[date] >= f['bm_log'].loc[date][u].median()
 
     mask = pd.Series(True, index=c.index)
@@ -653,10 +841,14 @@ def select_stocks(date, raw, f, z, comp, inst, cfg, mode='main', u_cache=None, p
     out['amount_yi'] = raw['amount'].loc[date, cand.index] / 1e8
     out['mcap_yi'] = raw['market_cap'].loc[date, cand.index] / 1e8
     out['bm_log'] = f['bm_log'].loc[date, cand.index]
-    dims = (cond_trend & cond_near).astype(int)[cand.index] + \
-           (cond_vcp & cond_no_chase).astype(int)[cand.index] + \
-           cond_value.astype(int)[cand.index]
-    out['resonance'] = np.where(dims >= 3, '🔥三维共振',
+    # 共振分级使用独立命名空间 RESONANCE_DIMENSIONS，与打分层 6 维严格区分
+    resonance_hits = {
+        'resonance_dim_technical': (cond_trend & cond_near).astype(int)[cand.index],
+        'resonance_dim_pv':        (cond_vcp & cond_no_chase).astype(int)[cand.index],
+        'resonance_dim_value':     cond_value.astype(int)[cand.index],
+    }
+    dims = sum(resonance_hits.values())
+    out['resonance'] = np.where(dims >= len(RESONANCE_DIMENSIONS), '🔥三维共振',
                        np.where(dims >= 2, '✅双维共振', '🟡单维达标'))
     out.index.name = 'order_book_id'
     return out
