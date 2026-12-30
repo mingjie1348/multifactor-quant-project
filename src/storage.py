@@ -36,9 +36,8 @@ Parquet + DuckDB 混合存储层（schema v3）
     Parquet: st_flags(trade_date, order_book_id)
     Parquet: financials(order_book_id, report_date, notice_date, roe, net_profit,
                         deduct_net_profit, operate_cashflow, eps, revenue, update_date, source)
-    DuckDB:  factor_panel(trade_date, order_book_id, <每个因子一列 DOUBLE>) -- 遗留派生表（已废弃）
-    DuckDB:  factor_meta(factor PK, is_negative, data_deps, params, n_rows, source_version, updated_at)
     DuckDB:  meta(key PK, value)
+    （遗留 factor_panel / factor_meta 已在 init_schema 中受控清理，不再建表）
 
 增量更新
 --------
@@ -47,14 +46,14 @@ Parquet + DuckDB 混合存储层（schema v3）
   每只股票与最新前复权价相差一个常数 ``adjust_scale.scale``：
   ``最新前复权价 = bars.OHLC / scale``。新除权除息发生时只需把新交易日行情乘以新的 scale
   入库并更新该表，无需重写历史行；``load_raw_panels`` 读取时自动换算回最新前复权口径。
-- ``append_factors``：仅写新增交易日的因子（含预热窗口重算），并同步 factor_meta 版本。
+- 因子在回测时按 bars 实时计算，不落独立因子表；``save_factors`` / ``append_factors`` 为兼容旧接口保留。
 
 命令行
 ------
 ::
 
     python -m src.storage info                      # 查看数据库概况
-    python -m src.storage sql "SELECT ..."          # 执行只读 SQL 并打印结果
+    python -m src.storage sql "SELECT ..."          # 执行只读 SQL 并打印结果（写操作需 --write）
     python -m src.storage migrate                   # 从旧版 parquet 目录迁移（一次性）
     python -m src.storage checkpoint                # 合并 WAL / 校验 Parquet 分区
     python -m src.storage commits                   # 查看提交清单（Parquet 写入历史）
@@ -74,6 +73,15 @@ import time
 import datetime
 import hashlib
 import re
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:  # POSIX
+    msvcrt = None
 
 import numpy as np
 import pandas as pd
@@ -118,7 +126,19 @@ BARS_EXPECTED_COLS = [('trade_date', 'DATE'), ('order_book_id', 'VARCHAR')] + [
 ]
 PARQUET_COMPRESSION = 'ZSTD'
 PARQUET_ROW_GROUP = 200000
-BARS_VIEW_SQL = f"SELECT {BARS_SELECT} FROM read_parquet('{BARS_GLOB}')"
+
+
+def _sql_lit(v) -> str:
+    """生成安全的 SQL 字符串字面量。"""
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def _sql_path(path) -> str:
+    """把文件系统路径转为安全的 SQL 字符串字面量（供 read_parquet / COPY 使用）。"""
+    return _sql_lit(str(path).replace(os.sep, '/'))
+
+
+BARS_VIEW_SQL = f"SELECT {BARS_SELECT} FROM read_parquet({_sql_path(BARS_GLOB)})"
 
 # 业务小表统一落 Parquet：data/cache/parquet/tables/<表名>.parquet，DuckDB 仅保留视图直接读取
 TABLES_PARQUET_DIR = os.path.join(PARQUET_DIR, 'tables')
@@ -133,11 +153,13 @@ COMMITS_SNAPSHOT_DIR = os.path.join(COMMITS_DIR, 'snapshots')
 COMMITS_MANIFEST = os.path.join(COMMITS_DIR, 'manifest.jsonl')
 COMMITS_HEAD = os.path.join(COMMITS_DIR, 'HEAD')
 COMMITS_STATE = os.path.join(COMMITS_DIR, 'STATE')
+COMMITS_ARCHIVE = os.path.join(COMMITS_DIR, 'manifest.archive.jsonl')
+MANIFEST_MAX_LINES = 2000
 COMMIT_KEEP = max(1, int(os.environ.get('QUANT_COMMIT_KEEP', '5')))
 
 # DuckDB 原生表与视图
 TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
-          'factor_panel', 'factor_meta', 'st_flags', 'financials', 'meta')
+          'st_flags', 'financials', 'meta')
 VIEWS = ('bars',)
 
 
@@ -149,7 +171,7 @@ def _table_parquet_path(table: str) -> str:
 def _table_read_sql(table: str) -> str:
     """从 Parquet 直接读取某业务表的 SQL（带 catalog 类型转换）。"""
     p = _table_parquet_path(table).replace(os.sep, '/')
-    return f"SELECT * FROM read_parquet('{p}')"
+    return f"SELECT * FROM read_parquet({_sql_path(p)})"
 
 # 受复权归一化系数影响的字段（load_raw_panels 读取时除以 adjust_scale.scale）
 ADJUSTED_FIELDS = ('open', 'high', 'low', 'close')
@@ -193,23 +215,6 @@ _DDL = [
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS factor_panel (
-        trade_date     DATE,
-        order_book_id  VARCHAR
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS factor_meta (
-        factor          VARCHAR PRIMARY KEY,
-        is_negative     BOOLEAN,
-        data_deps       VARCHAR,
-        params          VARCHAR,
-        n_rows          BIGINT,
-        source_version  VARCHAR,
-        updated_at      TIMESTAMP
-    )
-    """,
-    """
     CREATE TABLE IF NOT EXISTS st_flags (
         trade_date     DATE,
         order_book_id  VARCHAR
@@ -234,7 +239,6 @@ _DDL = [
 
 # 索引：按股票查询（单股时间序列、按代码筛选）时避免全表扫描
 _INDEXES = [
-    ('idx_factor_code_date', 'factor_panel', 'order_book_id, trade_date'),
     ('idx_fin_code_date', 'financials', 'order_book_id, report_date'),
     ('idx_fin_notice', 'financials', 'notice_date'),
 ]
@@ -281,12 +285,31 @@ def _schema_fingerprint(schema: dict) -> str:
     return h.hexdigest()[:16]
 
 
-SCHEMA_FINGERPRINT = _schema_fingerprint(EXPECTED_SCHEMA)
+# 存储布局契约：纳入指纹，防止仅改压缩/分区/目录布局时误复用旧缓存
+LAYOUT_CONTRACT = (
+    ('compression', PARQUET_COMPRESSION),
+    ('row_group', str(PARQUET_ROW_GROUP)),
+    ('partition', 'y'),
+    ('bars_layout', 'bars/y=*/'),
+    ('tables_layout', 'tables/'),
+)
 
 
-def _sql_lit(v) -> str:
-    """生成安全的 SQL 字符串字面量。"""
-    return "'" + str(v).replace("'", "''") + "'"
+def _storage_fingerprint(schema: dict, layout=LAYOUT_CONTRACT) -> str:
+    """由表结构与 Parquet 存储布局共同派生的稳定指纹。"""
+    h = hashlib.sha1(_schema_fingerprint(schema).encode('utf-8'))
+    for k, v in layout:
+        h.update(f'|{k}={v}'.encode('utf-8'))
+    return h.hexdigest()[:16]
+
+
+SCHEMA_FINGERPRINT = _storage_fingerprint(EXPECTED_SCHEMA)
+LEGACY_FINGERPRINT = '17c5287ec9bbbcfe'
+
+
+_READONLY_SQL_HEADS = frozenset(
+    {'SELECT', 'WITH', 'SHOW', 'DESCRIBE', 'PRAGMA', 'EXPLAIN', 'SUMMARIZE', 'FROM'}
+)
 
 
 def _year_dirs() -> list[int]:
@@ -332,7 +355,7 @@ def _bars_copy_sql(inner_sql: str, dest_dir: str) -> str:
         f"(SELECT {BARS_COLS_SQL}, CAST(year(trade_date) AS INTEGER) AS _y "
         f"FROM ({inner_sql}) AS _src) AS _t "
         f"ORDER BY trade_date, order_book_id) "
-        f"TO '{dest_dir.replace(os.sep, '/')}/' "
+        f"TO {_sql_path(dest_dir.rstrip('/') + '/')} "
         f"(FORMAT PARQUET, COMPRESSION {PARQUET_COMPRESSION}, "
         f"PARTITION_BY (y), ROW_GROUP_SIZE {PARQUET_ROW_GROUP})"
     )
@@ -350,6 +373,31 @@ def _now_str() -> str:
 def _version_str() -> str:
     """数据版本号：带微秒的时间戳，保证连续两次写入也能区分（用于因子缓存失效判断）。"""
     return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')
+
+
+@contextlib.contextmanager
+def _commit_lock():
+    """跨进程排他写锁：避免同一 PARQUET_DIR 下多进程并发提交/回滚造成快照竞态。"""
+    os.makedirs(COMMITS_DIR, exist_ok=True)
+    fd = os.open(os.path.join(COMMITS_DIR, '.lock'), os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        elif msvcrt is not None:
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b'0')
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        yield
+    finally:
+        try:
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            elif msvcrt is not None:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        finally:
+            os.close(fd)
 
 
 def _tracked_commit(op: str | None = None):
@@ -370,19 +418,20 @@ def _tracked_commit(op: str | None = None):
 
 
 def _read_commits() -> list[dict]:
-    """读取提交清单全部记录（按时间顺序；损坏行跳过）。"""
-    if not os.path.exists(COMMITS_MANIFEST):
-        return []
+    """读取提交清单全部记录（归档 + 当前清单，按时间顺序；损坏行跳过）。"""
     out = []
-    with open(COMMITS_MANIFEST, encoding='utf-8') as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except (ValueError, TypeError):
-                continue
+    for path in (COMMITS_ARCHIVE, COMMITS_MANIFEST):
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    out.append(json.loads(line))
+                except (ValueError, TypeError):
+                    continue
     return out
 
 
@@ -436,21 +485,20 @@ class DataStore:
         os.makedirs(TABLES_PARQUET_DIR, exist_ok=True)
         path = _table_parquet_path(table)
         tmp = f'{path}.tmp{os.getpid()}'
-        tmp_sql = tmp.replace(os.sep, '/')
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
             n_before = int(con.execute(f'SELECT count(*) FROM {table}').fetchone()[0])
             con.execute(
-                f"COPY (SELECT * FROM {table}) TO '{tmp_sql}' "
+                f"COPY (SELECT * FROM {table}) TO {_sql_path(tmp)} "
                 f"(FORMAT PARQUET, COMPRESSION {PARQUET_COMPRESSION})")
-            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{tmp_sql}')").fetchall()
+            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet({_sql_path(tmp)})").fetchall()
             got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
             want = EXPECTED_SCHEMA[table]
             if got != want:
                 raise RuntimeError(f'{table} Parquet 列契约漂移：{got} != {want}')
             n_after = int(con.execute(
-                f"SELECT count(*) FROM read_parquet('{tmp_sql}')").fetchone()[0])
+                f"SELECT count(*) FROM read_parquet({_sql_path(tmp)})").fetchone()[0])
             if n_after != n_before:
                 raise RuntimeError(f'{table} 导出 Parquet 行数不一致：{n_before} -> {n_after}')
             os.replace(tmp, path)
@@ -461,12 +509,17 @@ class DataStore:
 
     def _ensure_parquet_tables(self, con):
         """确保业务表均已 Parquet 化：旧库 TABLE 自动导出为 Parquet 并转为只读视图。"""
+        pending = [t for t in PARQUET_TABLES
+                   if self._is_ddb_table(con, t) and not os.path.exists(_table_parquet_path(t))]
+        if pending:
+            with self._commit('init_schema_export'):
+                for table in pending:
+                    n = self._export_table_to_parquet(con, table)
+                    self._refresh_table_view(con, table)
+                    print(f'  [schema] {table} ({n:,} 行) → Parquet {_table_parquet_path(table)}',
+                          flush=True)
         for table in PARQUET_TABLES:
-            path = _table_parquet_path(table)
-            if self._is_ddb_table(con, table) and not os.path.exists(path):
-                n = self._export_table_to_parquet(con, table)
-                print(f'  [schema] {table} ({n:,} 行) → Parquet {path}', flush=True)
-            if os.path.exists(path) and not self._is_view(con, table):
+            if os.path.exists(_table_parquet_path(table)) and not self._is_view(con, table):
                 self._refresh_table_view(con, table)
 
     def _write_table_parquet(self, con, table: str, select_sql: str) -> int:
@@ -474,20 +527,19 @@ class DataStore:
         os.makedirs(TABLES_PARQUET_DIR, exist_ok=True)
         path = _table_parquet_path(table)
         tmp = f'{path}.tmp{os.getpid()}'
-        tmp_sql = tmp.replace(os.sep, '/')
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
             con.execute(
-                f"COPY ({select_sql}) TO '{tmp_sql}' "
+                f"COPY ({select_sql}) TO {_sql_path(tmp)} "
                 f"(FORMAT PARQUET, COMPRESSION {PARQUET_COMPRESSION})")
-            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{tmp_sql}')").fetchall()
+            desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet({_sql_path(tmp)})").fetchall()
             got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
             want = EXPECTED_SCHEMA[table]
             if got != want:
                 raise RuntimeError(f'{table} Parquet 列契约漂移：{got} != {want}')
             n = int(con.execute(
-                f"SELECT count(*) FROM read_parquet('{tmp_sql}')").fetchone()[0])
+                f"SELECT count(*) FROM read_parquet({_sql_path(tmp)})").fetchone()[0])
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):
@@ -585,6 +637,7 @@ class DataStore:
             self._set_meta(con, {
                 'schema_version': SCHEMA_VERSION,
                 'schema_fingerprint': SCHEMA_FINGERPRINT,
+                'layout_fingerprint': SCHEMA_FINGERPRINT,
                 'created_at': _now_str(),
                 'db_format': 'duckdb+parquet',
                 'bars_parquet_dir': BARS_PARQUET_DIR,
@@ -608,6 +661,10 @@ class DataStore:
 
         for ddl in _DDL:
             con.execute(ddl)
+        # 遗留因子表（V3.0 起已废弃，因子在回测时实时从 bars 计算）主动清理
+        con.execute('DROP INDEX IF EXISTS idx_factor_code_date')
+        con.execute('DROP TABLE IF EXISTS factor_panel')
+        con.execute('DROP TABLE IF EXISTS factor_meta')
         self._ensure_bars_view(con)
         self._ensure_parquet_tables(con)
         drift = self._schema_drift(con)
@@ -618,7 +675,14 @@ class DataStore:
                 + '\n请检查缓存库或使用受控迁移，禁止静默 ALTER。'
             )
         if fp != SCHEMA_FINGERPRINT:
-            self._set_meta(con, {'schema_fingerprint': SCHEMA_FINGERPRINT})
+            # 仅允许从旧列契约指纹受控升级到布局感知指纹，禁止跨未知布局静默覆盖
+            if fp not in (None, LEGACY_FINGERPRINT, _schema_fingerprint(EXPECTED_SCHEMA)):
+                raise RuntimeError(
+                    f'存储指纹不匹配：现有 {fp}，期望 {SCHEMA_FINGERPRINT}，禁止静默升级。'
+                )
+            self._set_meta(con, {'schema_fingerprint': SCHEMA_FINGERPRINT,
+                                 'layout_fingerprint': SCHEMA_FINGERPRINT})
+            print(f'  [schema] 已受控升级布局指纹 {fp} -> {SCHEMA_FINGERPRINT}', flush=True)
         # 幂等补齐仍是 DuckDB 原生表的索引（Parquet 视图不由 DuckDB 维护索引）
         have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
         ddb_tables = {r[0] for r in con.execute('SELECT table_name FROM duckdb_tables()').fetchall()}
@@ -641,15 +705,9 @@ class DataStore:
         issues = []
         for t, want in EXPECTED_SCHEMA.items():
             if t not in actual:
-                # factor_panel 为可重建派生表，允许缺失（云端每次会主动清理）
-                if t == 'factor_panel':
-                    continue
                 issues.append(f'缺少表 {t}')
                 continue
             got = actual[t]
-            # factor_panel 的因子列为动态添加，仅校验前两列固定 ID 列
-            if t == 'factor_panel':
-                got = got[:len(want)]
             if got != want:
                 issues.append(f'表 {t} 结构漂移：实际 {got} != 期望 {want}')
         return issues
@@ -694,12 +752,12 @@ class DataStore:
             try:
                 con.execute(_bars_copy_sql(f"SELECT {BARS_COLS_SQL} FROM bars", staging_root))
                 n_after = con.execute(
-                    f"SELECT count(*) FROM read_parquet('{staging_root.replace(os.sep, '/')}/y=*/*.parquet')"
+                    f"SELECT count(*) FROM read_parquet({_sql_path(os.path.join(staging_root, 'y=*/*.parquet'))})"
                 ).fetchone()[0]
                 if n_after != n_before:
                     raise RuntimeError(f'v2->v3 迁移行数不一致：{n_before} -> {n_after}')
                 desc = con.execute(
-                    f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet('{staging_root.replace(os.sep, '/')}/y=*/*.parquet')"
+                    f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet({_sql_path(os.path.join(staging_root, 'y=*/*.parquet'))})"
                 ).fetchall()
                 got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
                 if got != BARS_EXPECTED_COLS:
@@ -848,6 +906,24 @@ class DataStore:
                 shutil.rmtree(os.path.join(COMMITS_SNAPSHOT_DIR, d), ignore_errors=True)
 
     @staticmethod
+    def _archive_manifest():
+        """清单超限时把老记录转入归档文件，保持完整提交链并限制单文件体积。"""
+        if not os.path.exists(COMMITS_MANIFEST):
+            return
+        with open(COMMITS_MANIFEST, encoding='utf-8') as f:
+            lines = f.readlines()
+        if len(lines) <= MANIFEST_MAX_LINES:
+            return
+        keep = lines[-MANIFEST_MAX_LINES // 2:]
+        old = lines[:len(lines) - len(keep)]
+        with open(COMMITS_ARCHIVE, 'a', encoding='utf-8') as f:
+            f.writelines(old)
+        tmp = f'{COMMITS_MANIFEST}.tmp{os.getpid()}'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.writelines(keep)
+        os.replace(tmp, COMMITS_MANIFEST)
+
+    @staticmethod
     def _restore_file(src: str, dst: str):
         """把快照文件原子恢复到目标路径（拷贝而非移动，快照可重复使用）。"""
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -893,19 +969,20 @@ class DataStore:
         if self._in_commit:
             yield None
             return
-        self._in_commit = True
-        ctx = None
-        try:
-            ctx = self._begin_commit(op)
-            yield ctx
-        except BaseException:
-            if ctx is not None:
-                self._abort_commit(ctx)
-            raise
-        else:
-            self._finish_commit(ctx)
-        finally:
-            self._in_commit = False
+        with _commit_lock():
+            self._in_commit = True
+            ctx = None
+            try:
+                ctx = self._begin_commit(op)
+                yield ctx
+            except BaseException:
+                if ctx is not None:
+                    self._abort_commit(ctx)
+                raise
+            else:
+                self._finish_commit(ctx)
+            finally:
+                self._in_commit = False
 
     def _begin_commit(self, op: str) -> dict:
         os.makedirs(COMMITS_SNAPSHOT_DIR, exist_ok=True)
@@ -973,6 +1050,7 @@ class DataStore:
         self._write_pointer(COMMITS_HEAD, rec['id'])
         self._write_pointer(COMMITS_STATE, rec['state_after'])
         self._prune_commits()
+        self._archive_manifest()
         return rec
 
     def _abort_commit(self, ctx: dict):
@@ -1251,7 +1329,6 @@ class DataStore:
         )
         con.register('_fin', out)
         fin_path = _table_parquet_path('financials')
-        fin_path_sql = fin_path.replace(os.sep, '/')
         fin_cols = ('order_book_id, report_date, notice_date, roe, net_profit, '
                     'deduct_net_profit, operate_cashflow, eps, revenue, update_date, source')
         try:
@@ -1260,7 +1337,7 @@ class DataStore:
             else:
                 # 仅替换本次出现的报告期，其余旧行直接从 Parquet 读回后合并写回
                 old_sel = (
-                    f"SELECT {fin_cols} FROM read_parquet('{fin_path_sql}') "
+                    f"SELECT {fin_cols} FROM read_parquet({_sql_path(fin_path)}) "
                     'WHERE report_date NOT IN (SELECT DISTINCT report_date FROM _fin)')
                 full_sel = f'SELECT * FROM ({sel}) UNION ALL {old_sel}'
                 self._write_table_parquet(con, 'financials', full_sel)
@@ -1363,10 +1440,10 @@ class DataStore:
             if not os.path.isdir(src_dir):
                 raise RuntimeError(f'Parquet 分区 y={year} 写入后为空')
             n = con.execute(
-                f"SELECT count(*) FROM read_parquet('{src_dir.replace(os.sep, '/')}/*.parquet')"
+                f"SELECT count(*) FROM read_parquet({_sql_path(os.path.join(src_dir, '*.parquet'))})"
             ).fetchone()[0]
             desc = con.execute(
-                f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet('{src_dir.replace(os.sep, '/')}/*.parquet')"
+                f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet({_sql_path(os.path.join(src_dir, '*.parquet'))})"
             ).fetchall()
             got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
             if got != BARS_EXPECTED_COLS:
@@ -1394,7 +1471,7 @@ class DataStore:
         years: set[int] = set()
         if delete_where:
             q = (f"SELECT DISTINCT CAST(year(trade_date) AS INTEGER) "
-                 f"FROM read_parquet('{BARS_GLOB}') WHERE {delete_where}")
+                 f"FROM read_parquet({_sql_path(BARS_GLOB)}) WHERE {delete_where}")
             years.update(int(r[0]) for r in con.execute(q).fetchall() if r[0] is not None)
         has_new = new_rows_df is not None and len(new_rows_df) > 0
         if has_new:
@@ -1405,7 +1482,7 @@ class DataStore:
                 parts = []
                 if delete_where:
                     parts.append(
-                        f"SELECT {BARS_COLS_SQL} FROM read_parquet('{BARS_GLOB}') "
+                        f"SELECT {BARS_COLS_SQL} FROM read_parquet({_sql_path(BARS_GLOB)}) "
                         f"WHERE CAST(year(trade_date) AS INTEGER) = {year} "
                         f"AND NOT ({delete_where})"
                     )
@@ -1483,12 +1560,12 @@ class DataStore:
                           flush=True)
             # 校验 staging 总行数与列契约
             n_check = con.execute(
-                f"SELECT count(*) FROM read_parquet('{staging_root.replace(os.sep, '/')}/y=*/*.parquet')"
+                f"SELECT count(*) FROM read_parquet({_sql_path(os.path.join(staging_root, 'y=*/*.parquet'))})"
             ).fetchone()[0]
             if n_check != rows_written:
                 raise RuntimeError(f'Parquet 全量写入行数不一致：{rows_written} -> {n_check}')
             desc = con.execute(
-                f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet('{staging_root.replace(os.sep, '/')}/y=*/*.parquet')"
+                f"DESCRIBE SELECT {BARS_SELECT} FROM read_parquet({_sql_path(os.path.join(staging_root, 'y=*/*.parquet'))})"
             ).fetchall()
             got = [(r[0].lower(), _norm_type(r[1])) for r in desc]
             if got != BARS_EXPECTED_COLS:
@@ -1565,23 +1642,27 @@ class DataStore:
 
         out = {}
         if num_fields:
-            sql = (f'SELECT trade_date, order_book_id, {", ".join(num_fields)} '
-                   'FROM bars')
-            params = []
-            if start is not None or end is not None:
-                conds = []
-                if start is not None:
-                    conds.append('trade_date >= CAST(? AS DATE)')
-                    params.append(str(pd.Timestamp(start).date()))
-                if end is not None:
-                    conds.append('trade_date <= CAST(? AS DATE)')
-                    params.append(str(pd.Timestamp(end).date()))
-                sql += ' WHERE ' + ' AND '.join(conds)
-            long_df = con.execute(sql, params).df()
-            pos = self._grid_positions(long_df, dates, codes)
+            # 预分配宽表 + 按日期分块读长表：避免 14.7M 行长表与全部宽表同时驻留内存
+            n_d, n_c = len(dates), len(codes)
+            d_index = pd.DatetimeIndex(dates)
+            c_index = pd.Index([str(c) for c in codes])
             for f in num_fields:
-                out[f] = self._long_to_wide(long_df, f, dates, codes, pos, dtype=np.float32)
-            del long_df
+                out[f] = pd.DataFrame(np.full((n_d, n_c), np.nan, dtype=np.float32),
+                                      index=d_index, columns=c_index)
+            for s in range(0, n_d, DATE_CHUNK):
+                e = min(s + DATE_CHUNK, n_d)
+                sql = (f'SELECT trade_date, order_book_id, {", ".join(num_fields)} '
+                       'FROM bars WHERE trade_date >= CAST(? AS DATE) '
+                       'AND trade_date <= CAST(? AS DATE)')
+                long_df = con.execute(
+                    sql, [str(dates[s].date()), str(dates[e - 1].date())]
+                ).df()
+                if len(long_df):
+                    rr, cc, ok = self._grid_positions(long_df, dates[s:e], codes)
+                    for f in num_fields:
+                        if len(rr):
+                            out[f].to_numpy()[s + rr, cc] = long_df[f].to_numpy(dtype=np.float32)[ok]
+                del long_df
             # 复权归一化：库内 OHLC 为基准口径，除以 adjust_scale 还原为最新前复权价
             scales = self.get_adjust_scale()
             if scales:
@@ -1897,6 +1978,7 @@ class DataStore:
     # ------------------------------------------------------------------
     # 因子面板：factor_panel / factor_meta
     # ------------------------------------------------------------------
+    @_tracked_commit('save_factors')
     def save_factors(self, factors: dict, meta: list | None = None,
                      verbose: bool = True) -> dict:
         """
@@ -2125,6 +2207,7 @@ class DataStore:
             del df
         return rows
 
+    @_tracked_commit('append_factors')
     def append_factors(self, factors: dict, start_date=None, meta: list | None = None,
                        verbose: bool = True) -> dict:
         """
@@ -2333,7 +2416,7 @@ class DataStore:
             ).fetchall()
             if rows:
                 return [r[0] for r in rows]
-        for table in ('bars', 'factor_panel'):
+        for table in ('bars',):
             if self.has_table(table, con):
                 rows = con.execute(
                     f'SELECT DISTINCT order_book_id FROM {table} ORDER BY order_book_id'
@@ -2404,9 +2487,14 @@ class DataStore:
         return pd.DataFrame(mat, index=pd.DatetimeIndex(dates),
                             columns=pd.Index([str(c) for c in codes]))
 
-    def query(self, sql: str, params=None) -> pd.DataFrame:
-        """执行任意 SQL 并返回 DataFrame（供分析/调试）。"""
-        con = self.connect(read_only=False)
+    def query(self, sql: str, params=None, allow_write: bool = False) -> pd.DataFrame:
+        """执行 SQL 并返回 DataFrame；默认只读，DML/DDL 需显式 allow_write=True。"""
+        head = sql.strip().split(None, 1)[0].upper() if sql and sql.strip() else ''
+        if not allow_write and head not in _READONLY_SQL_HEADS:
+            raise PermissionError(
+                f'只读模式禁止执行 {head or "空"} 语句；如需写入请显式传入 --write / allow_write=True'
+            )
+        con = self.connect(read_only=not allow_write)
         return con.execute(sql, params or []).df()
 
     # ------------------------------------------------------------------
@@ -2455,6 +2543,9 @@ class DataStore:
         if fp != SCHEMA_FINGERPRINT:
             issues.append(f'schema_fingerprint: {fp} != {SCHEMA_FINGERPRINT}')
         issues.extend(self._schema_drift(con))
+        for t in ('factor_panel', 'factor_meta'):
+            if self.has_table(t, con):
+                issues.append(f'遗留因子表 {t} 未清理')
 
         # 全新空库（首次全量下载前）尚无索引与数据元信息，仅校验表结构与版本契约
         is_empty = not any(
@@ -2465,7 +2556,7 @@ class DataStore:
             ddb_tables = {r[0] for r in con.execute(
                 'SELECT table_name FROM duckdb_tables()').fetchall()}
             have_idx = {r[0] for r in con.execute('SELECT index_name FROM duckdb_indexes()').fetchall()}
-            # 仅校验仍是 DuckDB 原生表的索引（Parquet 视图不维护索引；factor_panel 由 save_factors 管理）
+            # 仅校验仍是 DuckDB 原生表的索引（Parquet 视图不维护索引；遗留因子表已移除）
             checked_idx = 0
             for name, table, _ in _INDEXES:
                 if table not in ddb_tables:
@@ -2573,7 +2664,7 @@ def compact_database(store: DataStore | None = None, verbose: bool = True) -> di
                 break
         if not db_name:
             db_name = 'market'
-        con.execute(f"ATTACH '{tmp_path.replace(os.sep, '/')}' AS compact_db")
+        con.execute(f"ATTACH {_sql_path(tmp_path)} AS compact_db")
         try:
             con.execute(f'COPY FROM DATABASE "{db_name}" TO compact_db')
         finally:
@@ -2636,26 +2727,8 @@ def migrate_from_parquet(raw_dir=None, processed_dir=None, db_path=None,
         print(f'[migrate] bars 写入完成：{stats}')
         del panels
 
-    # 3) 预处理因子
-    factor_meta = None
-    try:
-        from src.factor_registry import FACTOR_REGISTRY
-        factor_meta = FACTOR_REGISTRY
-    except Exception:  # noqa: BLE001
-        pass
-    names = [m['name'] for m in factor_meta] if factor_meta else sorted(
-        os.path.splitext(f)[0] for f in os.listdir(processed_dir)
-        if f.endswith('.parquet')
-    ) if os.path.isdir(processed_dir) else []
-    factors = {}
-    for n in names:
-        p = os.path.join(processed_dir, f'{n}.parquet')
-        if os.path.exists(p):
-            factors[n] = pd.read_parquet(p)
-            print(f'[migrate] 读取因子 {n} {factors[n].shape}')
-    if factors:
-        stats = store.save_factors(factors, meta=factor_meta)
-        print(f'[migrate] factor_panel 写入完成：{stats}')
+    # 3) 预处理因子（V3.0 起已废弃独立因子表：因子在回测时实时从 bars 计算）
+    print('[migrate] 跳过遗留 factor_panel 迁移（因子由回测实时计算）')
 
     # 4) 可选 ST 标记
     st_path = os.path.join(raw_dir, 'is_st.parquet')
@@ -2697,9 +2770,10 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='cmd')
 
     sub.add_parser('info', help='查看数据库概况')
-    p_sql = sub.add_parser('sql', help='执行 SQL 并打印结果')
+    p_sql = sub.add_parser('sql', help='执行只读 SQL 并打印结果（DML/DDL 需 --write）')
     p_sql.add_argument('query')
     p_sql.add_argument('--limit', type=int, default=200)
+    p_sql.add_argument('--write', action='store_true', help='允许执行 DML/DDL（默认只读）')
     p_mig = sub.add_parser('migrate', help='从旧版 parquet 目录迁移')
     p_mig.add_argument('--raw-dir', default=None)
     p_mig.add_argument('--processed-dir', default=None)
@@ -2733,16 +2807,17 @@ def main(argv=None):
         elif args.cmd == 'sql':
             sql = args.query.strip().rstrip(';')
             head = sql.split(None, 1)[0].upper() if sql else ''
-            if head in ('SELECT', 'WITH', 'SHOW', 'DESCRIBE', 'PRAGMA', 'EXPLAIN', 'SUMMARIZE', 'FROM'):
+            if head in _READONLY_SQL_HEADS:
                 df = store.query(f'SELECT * FROM ({sql}) AS _q LIMIT {int(args.limit)}')
                 pd.set_option('display.max_columns', 30)
                 pd.set_option('display.width', 160)
                 print(df.to_string(index=False))
-            else:
-                # DML / DDL：直接执行（如 DELETE FROM factor_meta 可强制重算因子）
-                con = store.connect()
+            elif args.write:
+                con = store.connect(read_only=False)
                 con.execute(sql).fetchall()
                 print('执行成功')
+            else:
+                raise PermissionError('只读模式禁止执行 DML/DDL；确认后请追加 --write 参数')
         elif args.cmd == 'checkpoint':
             store.connect().execute('CHECKPOINT')
             store.validate(verbose=False)

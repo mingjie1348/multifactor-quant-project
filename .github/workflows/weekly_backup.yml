@@ -1,0 +1,74 @@
+name: 周级存储备份与恢复演练
+
+# 异地副本（GitHub Actions artifact，独立保留 30 天，周级 RPO <= 7 天）：
+# 恢复最新健康数据缓存 → 打包 Parquet + DuckDB 并生成 sha256 → 隔离目录解包并 validate 恢复演练
+# → 上传归档。本工作流与每日研究的单一 cron 源相互独立，不触发 Pages 发布。
+on:
+  schedule:
+    - cron: "0 10 * * 0"   # 北京时间周日 18:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: weekly-backup
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: 记录日期
+        id: date
+        run: echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: 安装轻量校验依赖
+        run: python -m pip install --disable-pip-version-check duckdb pandas numpy
+
+      - name: 读取存储结构版本
+        id: schema
+        run: echo "version=$(python -c 'from src.storage import SCHEMA_VERSION; print(SCHEMA_VERSION)')" >> "$GITHUB_OUTPUT"
+
+      - name: 恢复最新健康数据缓存
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            data/market.duckdb
+            data/cache
+          key: quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-backup-${{ github.run_id }}
+          restore-keys: |
+            quant-data-${{ runner.os }}-s${{ steps.schema.outputs.version }}-
+
+      - name: 校验并打包存储
+        run: |
+          test -s data/market.duckdb
+          test -n "$(find data/cache/parquet/bars -name '*.parquet' -print -quit)"
+          python -c "from src.storage import get_store; s=get_store(); s.init_schema(); s.close()"
+          python -m src.storage validate
+          python scripts/storage_backup.py backup --out /tmp/quant-backup
+
+      - name: 恢复演练（隔离目录解包 + validate）
+        run: |
+          ARCHIVE=$(ls /tmp/quant-backup/storage_*.tar.gz | head -1)
+          python scripts/storage_backup.py restore --archive "$ARCHIVE" --dest /tmp/quant-restore-check
+
+      - name: 上传周级备份归档
+        id: upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: storage-weekly-${{ steps.date.outputs.date }}
+          path: /tmp/quant-backup/
+          if-no-files-found: error
+          retention-days: 30

@@ -87,26 +87,13 @@ jobs:
           python -m src.storage compact
           python -m src.storage validate
 
-      - name: 清理遗留因子表（factor_panel / factor_meta）
-        run: |
-          python - <<'PY'
-          from src.storage import get_store
-          store = get_store()
-          con = store.connect()
-          for tbl in ('factor_panel', 'factor_meta'):
-              if store.has_table(tbl, con):
-                  con.execute(f'DROP TABLE {tbl}')
-                  print(f'已删除遗留表 {tbl}')
-          con.execute('CHECKPOINT')
-          store.close()
-          PY
-
       - name: 更新行情与财报（首次全量 / 后续增量）
         env:
           FULL_REBUILD: ${{ inputs.full_rebuild }}
           END_DATE: ${{ inputs.end_date }}
         run: |
           set -euo pipefail
+          T_DATA=$(date +%s)
           if [ -n "${END_DATE:-}" ]; then
             TARGET_DATE="$END_DATE"
           else
@@ -155,32 +142,29 @@ jobs:
                   for d in glob.glob(os.path.join('data', 'cache', f'inc_*_{tag}')):
                       shutil.rmtree(d, ignore_errors=True)
                       print(f'清理残缺增量下载缓存 {d}')
-          # calendar 已改为只读 Parquet 视图，不支持 DELETE，这里跳过
-          for tbl in ('factor_panel',):
-              if not store.has_table(tbl, con):
-                  continue
-              op = '>=' if incomplete else '>'
-              n = con.execute(f'SELECT count(*) FROM {tbl} WHERE trade_date {op} CAST(? AS DATE)', [target]).fetchone()[0]
-              if n:
-                  con.execute(f'DELETE FROM {tbl} WHERE trade_date {op} CAST(? AS DATE)', [target])
-                  print(f'清理 {tbl} 中 {op} {target} 的残缺行 {n} 条')
+          # calendar 与遗留因子表已移除/改为只读 Parquet 视图，不支持 DELETE，这里跳过
           store.close()
           PY
           fi
           python -m src.updater --end-date "$TARGET_DATE"
-          python -c "from src.data_loader import prune_download_cache; r = prune_download_cache(keep_inc=3); print('清理下载分块缓存:', r['removed'])"
+          python -c "from src.data_loader import prune_download_cache; r = prune_download_cache(keep_inc=5); print('清理下载分块缓存:', r['removed'])"
           python -m src.storage checkpoint
           python -m src.storage info
+          echo "DUR_DATA=$(( $(date +%s) - T_DATA ))" >> "$GITHUB_ENV"
 
       - name: 因子检验与主策略 / 成长策略回测
         run: |
+          T_BACKTEST=$(date +%s)
           python main.py
           python run_growth.py
+          echo "DUR_BACKTEST=$(( $(date +%s) - T_BACKTEST ))" >> "$GITHUB_ENV"
 
       - name: 生成双策略 HTML 研报与预测 JSON
         run: |
+          T_REPORT=$(date +%s)
           python make_trend_report.py
           python make_growth_report.py
+          echo "DUR_REPORT=$(( $(date +%s) - T_REPORT ))" >> "$GITHUB_ENV"
 
       - name: 择时提醒（写入运行摘要）
         if: always()
@@ -213,7 +197,23 @@ jobs:
           PY
 
       - name: 构建静态站点
-        run: python scripts/build_pages.py --out site
+        run: |
+          T_SITE=$(date +%s)
+          python scripts/build_pages.py --out site
+          echo "DUR_SITE=$(( $(date +%s) - T_SITE ))" >> "$GITHUB_ENV"
+
+      - name: 阶段耗时摘要
+        if: always()
+        run: |
+          {
+            echo '## 阶段耗时'
+            echo '| 阶段 | 耗时(s) |'
+            echo '|---|---:|'
+            echo "| 行情与财报更新 | ${DUR_DATA:-0} |"
+            echo "| 因子检验与回测 | ${DUR_BACKTEST:-0} |"
+            echo "| 报告生成 | ${DUR_REPORT:-0} |"
+            echo "| 站点构建 | ${DUR_SITE:-0} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 校验产物
         run: |
@@ -269,8 +269,19 @@ jobs:
         continue-on-error: true
         run: python -m src.storage checkpoint
 
-      - name: 保存 Parquet + DuckDB 与下载分块缓存（失败也保存）
+      - name: 缓存保存前结构校验
+        id: cache-guard
         if: always() && hashFiles('data/cache/parquet/**/*.parquet') != ''
+        continue-on-error: true
+        run: |
+          if python -m src.storage validate; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 保存 Parquet + DuckDB 与下载分块缓存（正常路径）
+        if: success() && steps.cache-guard.outputs.ok == 'true'
         continue-on-error: true
         uses: actions/cache/save@v5
         with:
@@ -279,20 +290,33 @@ jobs:
             data/cache
           key: ${{ steps.cache-data.outputs.cache-primary-key }}
 
+      # 失败态缓存单独用 quant-data-unhealthy-* 前缀，不被 restore-keys 命中，避免污染次日恢复
+      - name: 隔离保存失败态诊断缓存（不参与恢复）
+        if: failure() && steps.cache-guard.outputs.ok == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            data/market.duckdb
+            data/cache
+          key: quant-data-unhealthy-${{ runner.os }}-s${{ steps.schema.outputs.version }}-${{ github.run_id }}
+
       # 必须放在保存缓存之后：否则每轮只能看到上一轮及更早的缓存，实际保留 3 份而非 2 份
-      - name: 清理过期数据缓存（保留最近 2 份）
+      - name: 清理过期数据缓存（健康缓存保留最近 2 份，隔离缓存立即清理）
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '.actions_caches | map(select(.key | startswith("quant-data-"))) | sort_by(.last_accessed_at) | reverse | .[2:][] | .id' \
-            | while read -r id; do
-                if [ -n "$id" ]; then
-                  gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
-                fi
-              done
+          BAD_IDS=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '.actions_caches | map(select(.key | startswith("quant-data-unhealthy-")) | .id) | .[]')
+          OLD_IDS=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '.actions_caches | map(select((.key | startswith("quant-data-")) and (.key | startswith("quant-data-unhealthy-") | not))) | sort_by(.last_accessed_at) | reverse | .[2:][] | .id')
+          for id in $BAD_IDS $OLD_IDS; do
+            if [ -n "$id" ]; then
+              gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
+            fi
+          done
 
   deploy:
     needs: research

@@ -857,6 +857,9 @@ def _download_items(items, end_c, group_dir, workers, label):
         print(f'  [{label} {ci + 1}/{n_chunks}] {len(chunk)} 只, 本块 {time.time() - t0:.1f}s, '
               f'失败 {len(failed)}, 已用 {elapsed / 60:.1f}min, 预计剩余 {eta / 60:.1f}min',
               flush=True)
+    print(f'  [{label}] 分块完成：{n_chunks} 块，缓存命中 {cached} 块'
+          f'（{cached / max(n_chunks, 1) * 100:.1f}%），新下载 {n_chunks - cached} 块，'
+          f'总用时 {time.time() - t_all:.1f}s', flush=True)
     if failed_all:
         print(f'  注意：{label} 组共有 {len(failed_all)} 只股票下载失败，'
               f'详见 {group_dir}/failed_codes.txt')
@@ -1454,7 +1457,7 @@ def update_financial_data(end_date=None, db_path=DB_PATH, workers=None, verbose=
         store.close()
 
 
-def prune_download_cache(keep_inc: int = 3, drop_full: bool = True) -> dict:
+def prune_download_cache(keep_inc: int = 5, drop_full: bool = True) -> dict:
     """清理下载分块缓存：``inc_*`` 仅保留最近 keep_inc 个目录；全量分块目录在成功后删除。
 
     分块缓存只是断点续传用的中间产物，数据已入库后不再需要；保留最近若干个增量目录
