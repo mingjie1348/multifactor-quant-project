@@ -3,7 +3,7 @@ name: 每日全自动研究 & Pages 发布
 # 全自动闭环：定时/手动触发 → 缓存恢复 Parquet + DuckDB + 下载分块 → 行情 + 财报增量更新（首次全量）
 # → 主策略因子检验/回测 → 生成 HTML 研报与预测 JSON → 构建并发布 GitHub Pages。
 # 优化要点：
-# 1. 缓存 data/parquet（bars 按年分区 ZSTD）+ data/market.duckdb（小维度表）+ data/cache（分块断点续传）；
+# 1. 缓存 data/cache/parquet（bars 按年分区 ZSTD）+ data/market.duckdb（meta 与只读视图）+ data/cache（分块断点续传）；
 # 2. 首次无缓存时全量下载直下到目标日期，此后每个交易日仅做增量更新；
 # 3. 单只股票的不复权/前复权/PB 三路并行，DOWNLOAD_WORKERS=8（总在途约 24 请求），requests 默认超时避免单线程永久挂起；
 # 4. 缓存按日滚动并仅保留最近 2 份，避免占满仓库 10GB 缓存配额；
@@ -259,19 +259,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: 清理过期数据缓存（保留最近 2 份）
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '.actions_caches | map(select(.key | startswith("quant-data-"))) | sort_by(.last_accessed_at) | reverse | .[2:][] | .id' \
-            | while read -r id; do
-                if [ -n "$id" ]; then
-                  gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
-                fi
-              done
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -290,6 +277,21 @@ jobs:
             data/market.duckdb
             data/cache
           key: ${{ steps.cache-data.outputs.cache-primary-key }}
+
+      # 必须放在保存缓存之后：否则每轮只能看到上一轮及更早的缓存，实际保留 3 份而非 2 份
+      - name: 清理过期数据缓存（保留最近 2 份）
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '.actions_caches | map(select(.key | startswith("quant-data-"))) | sort_by(.last_accessed_at) | reverse | .[2:][] | .id' \
+            | while read -r id; do
+                if [ -n "$id" ]; then
+                  gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
+                fi
+              done
 
   deploy:
     needs: research

@@ -5,9 +5,9 @@ Parquet + DuckDB 混合存储层（schema v3）
 --------
 1. **所有业务数据统一用 Parquet**：
    - ``bars``（约 1470 万行）以 ZSTD 压缩、按年分区的 Parquet 存放在
-     ``data/parquet/bars/y=YYYY/*.parquet``；
+     ``data/cache/parquet/bars/y=YYYY/*.parquet``；
    - 其余业务表（``instruments`` / ``industry_history`` / ``calendar`` / ``adjust_scale`` /
-     ``financials`` / ``st_flags``）同样以 Parquet 存放在 ``data/parquet/tables/<表名>.parquet``。
+     ``financials`` / ``st_flags``）同样以 Parquet 存放在 ``data/cache/parquet/tables/<表名>.parquet``。
    以上目录可用环境变量 QUANT_PARQUET_DIR 覆盖，体积远小于单文件 DuckDB，云端缓存与分区裁剪更高效。
 2. **DuckDB 只做元数据与查询层**：``data/market.duckdb``（可用 QUANT_DB_PATH 覆盖）仅保留
    ``meta`` 键值表与指向 Parquet 的只读视图，作为统一 SQL 查询入口；业务数据不再落 DuckDB 表。
@@ -120,7 +120,7 @@ PARQUET_COMPRESSION = 'ZSTD'
 PARQUET_ROW_GROUP = 200000
 BARS_VIEW_SQL = f"SELECT {BARS_SELECT} FROM read_parquet('{BARS_GLOB}')"
 
-# 业务小表统一落 Parquet：data/parquet/tables/<表名>.parquet，DuckDB 仅保留视图直接读取
+# 业务小表统一落 Parquet：data/cache/parquet/tables/<表名>.parquet，DuckDB 仅保留视图直接读取
 TABLES_PARQUET_DIR = os.path.join(PARQUET_DIR, 'tables')
 PARQUET_TABLES = ('instruments', 'industry_history', 'calendar', 'adjust_scale',
                   'st_flags', 'financials')
@@ -410,7 +410,7 @@ class DataStore:
             con.execute(f'CREATE OR REPLACE VIEW bars AS SELECT {cols} WHERE FALSE')
 
     # ------------------------------------------------------------------
-    # 业务表 Parquet 化（data/parquet/tables/*.parquet + DuckDB 只读视图）
+    # 业务表 Parquet 化（data/cache/parquet/tables/*.parquet + DuckDB 只读视图）
     # ------------------------------------------------------------------
     def _is_ddb_table(self, con, table: str) -> bool:
         return bool(con.execute(
