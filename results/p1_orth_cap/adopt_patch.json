@@ -1,0 +1,25 @@
+{
+  "status": "NO_CHANGE",
+  "target_file": "src/strategy.py",
+  "adopted_groups": [],
+  "notes": "门控未通过，不生成任何主策略修改补丁；保持现行 V3.2。",
+  "gates": {
+    "layer1_is_ann_diff_min": -0.005,
+    "layer1_is_t_nw10_min": -1.0,
+    "layer1_oos_ann_diff_min": 0.01,
+    "layer1_oos_t_nw10_min": 1.96,
+    "layer1_oos_sharpe_diff_min": -0.02,
+    "layer1_oos_mdd_diff_min": -0.02,
+    "layer2_year_win_min": 0.6,
+    "layer2_oos_year_win_min": 0.67,
+    "layer2_regime_improve_min": 3,
+    "layer2_worst_regime_diff_min": -0.01,
+    "layer2_roll3y_win_min": 0.55,
+    "layer2_roll3y_median_min": 0.0,
+    "layer2_turnover_diff_max": 0.05,
+    "layer2_orth_resid_corr_max": 0.15,
+    "layer2_orth_ic_drop_max": 0.2,
+    "layer2_dim_cap_trigger_min": 0.05,
+    "layer2_dim_weight_mean_max": 0.3001
+  }
+}

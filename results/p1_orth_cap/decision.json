@@ -1,0 +1,797 @@
+{
+  "final_decision": "KEEP_BASELINE",
+  "adopted_groups": [],
+  "strategy_unchanged": true,
+  "strategy_sha256": "59300c1d948b906932aefa4b9e84ae424af8462bd3fe0ef6eaf376c1e96883ed",
+  "groups": [
+    {
+      "group": "CTRL",
+      "role": "对照组",
+      "decision": "BASELINE",
+      "reasons": [],
+      "checks": [],
+      "adopted": false
+    },
+    {
+      "group": "ORT_RESID",
+      "role": "实验组",
+      "decision": "KEEP_BASELINE",
+      "reasons": [
+        "[L1] IS_年化差 >= -0.5pp：实际 -0.0063，要求 >= -0.005",
+        "[L1] OOS_年化增益 >= +1.0pp：实际 -0.0144，要求 >= 0.01",
+        "[L1] OOS_NW10_t >= 1.96：实际 -0.3113，要求 >= 1.96",
+        "[L1] OOS_夏普不劣化 > -0.02：实际 -0.1256，要求 >= -0.02",
+        "[L1] OOS_回撤不劣化 > -2pp：实际 -0.0242，要求 >= -0.02",
+        "[L2] 全样本年度胜率 >= 60%：实际 0.2667，要求 >= 0.6",
+        "[L2] OOS 年度胜率 >= 67%：实际 0.3333，要求 >= 0.67",
+        "[L2] 制度块改善数 >= 3/4：实际 1.0000，要求 {:d} 3",
+        "[L2] 最差制度块 >= -1.0pp：实际 -0.0417，要求 >= -0.01",
+        "[L2] 滚动3年胜率 >= 55%：实际 0.3397，要求 >= 0.55",
+        "[L2] 滚动3年中位差 > 0：实际 -0.0994，要求 >= 0.0",
+        "[L2-D] 正交后残差 |ρ| <= 0.15：实际 0.8414，要求 <= 0.15"
+      ],
+      "checks": [
+        {
+          "layer": "L1",
+          "name": "IS_年化差 >= -0.5pp",
+          "pass": false,
+          "actual": -0.006284882523681867,
+          "threshold": -0.005,
+          "direction": ">=",
+          "actual_str": "-0.0063"
+        },
+        {
+          "layer": "L1",
+          "name": "IS_NW10_t >= -1.00",
+          "pass": true,
+          "actual": -0.17157932751739766,
+          "threshold": -1.0,
+          "direction": ">=",
+          "actual_str": "-0.1716"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_年化增益 >= +1.0pp",
+          "pass": false,
+          "actual": -0.014386650895200415,
+          "threshold": 0.01,
+          "direction": ">=",
+          "actual_str": "-0.0144"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_NW10_t >= 1.96",
+          "pass": false,
+          "actual": -0.3113442603861093,
+          "threshold": 1.96,
+          "direction": ">=",
+          "actual_str": "-0.3113"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_夏普不劣化 > -0.02",
+          "pass": false,
+          "actual": -0.12561402300287927,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.1256"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_回撤不劣化 > -2pp",
+          "pass": false,
+          "actual": -0.024151672234626997,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0242"
+        },
+        {
+          "layer": "L2",
+          "name": "全样本年度胜率 >= 60%",
+          "pass": false,
+          "actual": 0.26666666666666666,
+          "threshold": 0.6,
+          "direction": ">=",
+          "actual_str": "0.2667"
+        },
+        {
+          "layer": "L2",
+          "name": "OOS 年度胜率 >= 67%",
+          "pass": false,
+          "actual": 0.3333333333333333,
+          "threshold": 0.67,
+          "direction": ">=",
+          "actual_str": "0.3333"
+        },
+        {
+          "layer": "L2",
+          "name": "制度块改善数 >= 3/4",
+          "pass": false,
+          "actual": 1,
+          "threshold": 3,
+          "direction": "{:d}",
+          "actual_str": "1.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "最差制度块 >= -1.0pp",
+          "pass": false,
+          "actual": -0.04170681964815226,
+          "threshold": -0.01,
+          "direction": ">=",
+          "actual_str": "-0.0417"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年胜率 >= 55%",
+          "pass": false,
+          "actual": 0.3397457918241154,
+          "threshold": 0.55,
+          "direction": ">=",
+          "actual_str": "0.3397"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年中位差 > 0",
+          "pass": false,
+          "actual": -0.09940354040248778,
+          "threshold": 0.0,
+          "direction": ">=",
+          "actual_str": "-0.0994"
+        },
+        {
+          "layer": "L2",
+          "name": "换手率上升 <= 5pp",
+          "pass": true,
+          "actual": 0.012719367174812812,
+          "threshold": 0.05,
+          "direction": "<=",
+          "actual_str": "0.0127"
+        },
+        {
+          "layer": "L2-D",
+          "name": "正交后残差 |ρ| <= 0.15",
+          "pass": false,
+          "actual": 0.8413717435146055,
+          "threshold": 0.15,
+          "direction": "<=",
+          "actual_str": "0.8414"
+        },
+        {
+          "layer": "L2-D",
+          "name": "共线对联合 IC 损失 <= 20%",
+          "pass": true,
+          "actual": -1.775647762158883e-08,
+          "threshold": 0.2,
+          "direction": "<=",
+          "actual_str": "-0.0000"
+        }
+      ],
+      "adopted": false
+    },
+    {
+      "group": "ORT_RESID+DIMCAP30",
+      "role": "实验组",
+      "decision": "KEEP_BASELINE",
+      "reasons": [
+        "[L1] IS_年化差 >= -0.5pp：实际 -0.0128，要求 >= -0.005",
+        "[L1] OOS_年化增益 >= +1.0pp：实际 -0.0150，要求 >= 0.01",
+        "[L1] OOS_NW10_t >= 1.96：实际 -0.3278，要求 >= 1.96",
+        "[L1] OOS_夏普不劣化 > -0.02：实际 -0.1296，要求 >= -0.02",
+        "[L1] OOS_回撤不劣化 > -2pp：实际 -0.0369，要求 >= -0.02",
+        "[L2] 全样本年度胜率 >= 60%：实际 0.2667，要求 >= 0.6",
+        "[L2] OOS 年度胜率 >= 67%：实际 0.3333，要求 >= 0.67",
+        "[L2] 制度块改善数 >= 3/4：实际 1.0000，要求 {:d} 3",
+        "[L2] 最差制度块 >= -1.0pp：实际 -0.0492，要求 >= -0.01",
+        "[L2] 滚动3年胜率 >= 55%：实际 0.3215，要求 >= 0.55",
+        "[L2] 滚动3年中位差 > 0：实际 -0.1001，要求 >= 0.0",
+        "[L2-D] 正交后残差 |ρ| <= 0.15：实际 0.8414，要求 <= 0.15"
+      ],
+      "checks": [
+        {
+          "layer": "L1",
+          "name": "IS_年化差 >= -0.5pp",
+          "pass": false,
+          "actual": -0.012831972926206747,
+          "threshold": -0.005,
+          "direction": ">=",
+          "actual_str": "-0.0128"
+        },
+        {
+          "layer": "L1",
+          "name": "IS_NW10_t >= -1.00",
+          "pass": true,
+          "actual": -0.5375383482928779,
+          "threshold": -1.0,
+          "direction": ">=",
+          "actual_str": "-0.5375"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_年化增益 >= +1.0pp",
+          "pass": false,
+          "actual": -0.014970790376824583,
+          "threshold": 0.01,
+          "direction": ">=",
+          "actual_str": "-0.0150"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_NW10_t >= 1.96",
+          "pass": false,
+          "actual": -0.3277973451872153,
+          "threshold": 1.96,
+          "direction": ">=",
+          "actual_str": "-0.3278"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_夏普不劣化 > -0.02",
+          "pass": false,
+          "actual": -0.12958938938286557,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.1296"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_回撤不劣化 > -2pp",
+          "pass": false,
+          "actual": -0.03692903481348919,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0369"
+        },
+        {
+          "layer": "L2",
+          "name": "全样本年度胜率 >= 60%",
+          "pass": false,
+          "actual": 0.26666666666666666,
+          "threshold": 0.6,
+          "direction": ">=",
+          "actual_str": "0.2667"
+        },
+        {
+          "layer": "L2",
+          "name": "OOS 年度胜率 >= 67%",
+          "pass": false,
+          "actual": 0.3333333333333333,
+          "threshold": 0.67,
+          "direction": ">=",
+          "actual_str": "0.3333"
+        },
+        {
+          "layer": "L2",
+          "name": "制度块改善数 >= 3/4",
+          "pass": false,
+          "actual": 1,
+          "threshold": 3,
+          "direction": "{:d}",
+          "actual_str": "1.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "最差制度块 >= -1.0pp",
+          "pass": false,
+          "actual": -0.049216997549713204,
+          "threshold": -0.01,
+          "direction": ">=",
+          "actual_str": "-0.0492"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年胜率 >= 55%",
+          "pass": false,
+          "actual": 0.3215389900377877,
+          "threshold": 0.55,
+          "direction": ">=",
+          "actual_str": "0.3215"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年中位差 > 0",
+          "pass": false,
+          "actual": -0.1000731887921702,
+          "threshold": 0.0,
+          "direction": ">=",
+          "actual_str": "-0.1001"
+        },
+        {
+          "layer": "L2",
+          "name": "换手率上升 <= 5pp",
+          "pass": true,
+          "actual": 0.013861386138613874,
+          "threshold": 0.05,
+          "direction": "<=",
+          "actual_str": "0.0139"
+        },
+        {
+          "layer": "L2-D",
+          "name": "正交后残差 |ρ| <= 0.15",
+          "pass": false,
+          "actual": 0.8413717435146055,
+          "threshold": 0.15,
+          "direction": "<=",
+          "actual_str": "0.8414"
+        },
+        {
+          "layer": "L2-D",
+          "name": "共线对联合 IC 损失 <= 20%",
+          "pass": true,
+          "actual": -1.775647762158883e-08,
+          "threshold": 0.2,
+          "direction": "<=",
+          "actual_str": "-0.0000"
+        },
+        {
+          "layer": "L2-D",
+          "name": "维度上限触发率 >= 5%",
+          "pass": true,
+          "actual": 0.7448680351906158,
+          "threshold": 0.05,
+          "direction": ">=",
+          "actual_str": "0.7449"
+        },
+        {
+          "layer": "L2-D",
+          "name": "处理后维度最大权重 <= 30%",
+          "pass": true,
+          "actual": 0.2928231985970846,
+          "threshold": 0.3001,
+          "direction": "<=",
+          "actual_str": "0.2928"
+        }
+      ],
+      "adopted": false
+    },
+    {
+      "group": "ORT_DROP",
+      "role": "实验组",
+      "decision": "KEEP_BASELINE",
+      "reasons": [
+        "[L1] IS_年化差 >= -0.5pp：实际 -0.0132，要求 >= -0.005",
+        "[L1] OOS_年化增益 >= +1.0pp：实际 -0.0226，要求 >= 0.01",
+        "[L1] OOS_NW10_t >= 1.96：实际 -1.1621，要求 >= 1.96",
+        "[L1] OOS_夏普不劣化 > -0.02：实际 -0.1255，要求 >= -0.02",
+        "[L1] OOS_回撤不劣化 > -2pp：实际 -0.0266，要求 >= -0.02",
+        "[L2] 全样本年度胜率 >= 60%：实际 0.4667，要求 >= 0.6",
+        "[L2] OOS 年度胜率 >= 67%：实际 0.3333，要求 >= 0.67",
+        "[L2] 制度块改善数 >= 3/4：实际 0.0000，要求 {:d} 3",
+        "[L2] 最差制度块 >= -1.0pp：实际 -0.0261，要求 >= -0.01",
+        "[L2] 滚动3年胜率 >= 55%：实际 0.2779，要求 >= 0.55",
+        "[L2] 滚动3年中位差 > 0：实际 -0.0469，要求 >= 0.0"
+      ],
+      "checks": [
+        {
+          "layer": "L1",
+          "name": "IS_年化差 >= -0.5pp",
+          "pass": false,
+          "actual": -0.013191127049685836,
+          "threshold": -0.005,
+          "direction": ">=",
+          "actual_str": "-0.0132"
+        },
+        {
+          "layer": "L1",
+          "name": "IS_NW10_t >= -1.00",
+          "pass": true,
+          "actual": -0.751397975981246,
+          "threshold": -1.0,
+          "direction": ">=",
+          "actual_str": "-0.7514"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_年化增益 >= +1.0pp",
+          "pass": false,
+          "actual": -0.022649147733208475,
+          "threshold": 0.01,
+          "direction": ">=",
+          "actual_str": "-0.0226"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_NW10_t >= 1.96",
+          "pass": false,
+          "actual": -1.1621301573300296,
+          "threshold": 1.96,
+          "direction": ">=",
+          "actual_str": "-1.1621"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_夏普不劣化 > -0.02",
+          "pass": false,
+          "actual": -0.12552062850567736,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.1255"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_回撤不劣化 > -2pp",
+          "pass": false,
+          "actual": -0.026633859010185112,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0266"
+        },
+        {
+          "layer": "L2",
+          "name": "全样本年度胜率 >= 60%",
+          "pass": false,
+          "actual": 0.4666666666666667,
+          "threshold": 0.6,
+          "direction": ">=",
+          "actual_str": "0.4667"
+        },
+        {
+          "layer": "L2",
+          "name": "OOS 年度胜率 >= 67%",
+          "pass": false,
+          "actual": 0.3333333333333333,
+          "threshold": 0.67,
+          "direction": ">=",
+          "actual_str": "0.3333"
+        },
+        {
+          "layer": "L2",
+          "name": "制度块改善数 >= 3/4",
+          "pass": false,
+          "actual": 0,
+          "threshold": 3,
+          "direction": "{:d}",
+          "actual_str": "0.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "最差制度块 >= -1.0pp",
+          "pass": false,
+          "actual": -0.026137965821609654,
+          "threshold": -0.01,
+          "direction": ">=",
+          "actual_str": "-0.0261"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年胜率 >= 55%",
+          "pass": false,
+          "actual": 0.2779113706630024,
+          "threshold": 0.55,
+          "direction": ">=",
+          "actual_str": "0.2779"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年中位差 > 0",
+          "pass": false,
+          "actual": -0.04688163315929206,
+          "threshold": 0.0,
+          "direction": ">=",
+          "actual_str": "-0.0469"
+        },
+        {
+          "layer": "L2",
+          "name": "换手率上升 <= 5pp",
+          "pass": true,
+          "actual": 0.007713866624757815,
+          "threshold": 0.05,
+          "direction": "<=",
+          "actual_str": "0.0077"
+        }
+      ],
+      "adopted": false
+    },
+    {
+      "group": "ORT_DROP+DIMCAP30",
+      "role": "实验组",
+      "decision": "KEEP_BASELINE",
+      "reasons": [
+        "[L1] OOS_年化增益 >= +1.0pp：实际 -0.0250，要求 >= 0.01",
+        "[L1] OOS_NW10_t >= 1.96：实际 -1.3279，要求 >= 1.96",
+        "[L1] OOS_夏普不劣化 > -0.02：实际 -0.1317，要求 >= -0.02",
+        "[L1] OOS_回撤不劣化 > -2pp：实际 -0.0338，要求 >= -0.02",
+        "[L2] 全样本年度胜率 >= 60%：实际 0.5333，要求 >= 0.6",
+        "[L2] OOS 年度胜率 >= 67%：实际 0.0000，要求 >= 0.67",
+        "[L2] 制度块改善数 >= 3/4：实际 1.0000，要求 {:d} 3",
+        "[L2] 最差制度块 >= -1.0pp：实际 -0.0250，要求 >= -0.01",
+        "[L2] 滚动3年胜率 >= 55%：实际 0.3446，要求 >= 0.55",
+        "[L2] 滚动3年中位差 > 0：实际 -0.0355，要求 >= 0.0"
+      ],
+      "checks": [
+        {
+          "layer": "L1",
+          "name": "IS_年化差 >= -0.5pp",
+          "pass": true,
+          "actual": -0.004454239478259181,
+          "threshold": -0.005,
+          "direction": ">=",
+          "actual_str": "-0.0045"
+        },
+        {
+          "layer": "L1",
+          "name": "IS_NW10_t >= -1.00",
+          "pass": true,
+          "actual": -0.255518841494776,
+          "threshold": -1.0,
+          "direction": ">=",
+          "actual_str": "-0.2555"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_年化增益 >= +1.0pp",
+          "pass": false,
+          "actual": -0.024951106421761127,
+          "threshold": 0.01,
+          "direction": ">=",
+          "actual_str": "-0.0250"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_NW10_t >= 1.96",
+          "pass": false,
+          "actual": -1.3278614727960747,
+          "threshold": 1.96,
+          "direction": ">=",
+          "actual_str": "-1.3279"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_夏普不劣化 > -0.02",
+          "pass": false,
+          "actual": -0.13167504511455708,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.1317"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_回撤不劣化 > -2pp",
+          "pass": false,
+          "actual": -0.033807975571069404,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0338"
+        },
+        {
+          "layer": "L2",
+          "name": "全样本年度胜率 >= 60%",
+          "pass": false,
+          "actual": 0.5333333333333333,
+          "threshold": 0.6,
+          "direction": ">=",
+          "actual_str": "0.5333"
+        },
+        {
+          "layer": "L2",
+          "name": "OOS 年度胜率 >= 67%",
+          "pass": false,
+          "actual": 0.0,
+          "threshold": 0.67,
+          "direction": ">=",
+          "actual_str": "0.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "制度块改善数 >= 3/4",
+          "pass": false,
+          "actual": 1,
+          "threshold": 3,
+          "direction": "{:d}",
+          "actual_str": "1.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "最差制度块 >= -1.0pp",
+          "pass": false,
+          "actual": -0.024951106421761127,
+          "threshold": -0.01,
+          "direction": ">=",
+          "actual_str": "-0.0250"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年胜率 >= 55%",
+          "pass": false,
+          "actual": 0.344555135692202,
+          "threshold": 0.55,
+          "direction": ">=",
+          "actual_str": "0.3446"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年中位差 > 0",
+          "pass": false,
+          "actual": -0.035491418845956746,
+          "threshold": 0.0,
+          "direction": ">=",
+          "actual_str": "-0.0355"
+        },
+        {
+          "layer": "L2",
+          "name": "换手率上升 <= 5pp",
+          "pass": true,
+          "actual": 0.0056105610561055785,
+          "threshold": 0.05,
+          "direction": "<=",
+          "actual_str": "0.0056"
+        },
+        {
+          "layer": "L2-D",
+          "name": "维度上限触发率 >= 5%",
+          "pass": true,
+          "actual": 0.7448680351906158,
+          "threshold": 0.05,
+          "direction": ">=",
+          "actual_str": "0.7449"
+        },
+        {
+          "layer": "L2-D",
+          "name": "处理后维度最大权重 <= 30%",
+          "pass": true,
+          "actual": 0.2988970715311753,
+          "threshold": 0.3001,
+          "direction": "<=",
+          "actual_str": "0.2989"
+        }
+      ],
+      "adopted": false
+    },
+    {
+      "group": "DIMCAP30",
+      "role": "实验组",
+      "decision": "KEEP_BASELINE",
+      "reasons": [
+        "[L1] IS_年化差 >= -0.5pp：实际 -0.0073，要求 >= -0.005",
+        "[L1] OOS_年化增益 >= +1.0pp：实际 -0.0099，要求 >= 0.01",
+        "[L1] OOS_NW10_t >= 1.96：实际 -1.0993，要求 >= 1.96",
+        "[L1] OOS_夏普不劣化 > -0.02：实际 -0.0489，要求 >= -0.02",
+        "[L2] 全样本年度胜率 >= 60%：实际 0.2000，要求 >= 0.6",
+        "[L2] OOS 年度胜率 >= 67%：实际 0.0000，要求 >= 0.67",
+        "[L2] 制度块改善数 >= 3/4：实际 1.0000，要求 {:d} 3",
+        "[L2] 最差制度块 >= -1.0pp：实际 -0.0279，要求 >= -0.01",
+        "[L2] 滚动3年胜率 >= 55%：实际 0.2676，要求 >= 0.55",
+        "[L2] 滚动3年中位差 > 0：实际 -0.0405，要求 >= 0.0"
+      ],
+      "checks": [
+        {
+          "layer": "L1",
+          "name": "IS_年化差 >= -0.5pp",
+          "pass": false,
+          "actual": -0.00733730455513637,
+          "threshold": -0.005,
+          "direction": ">=",
+          "actual_str": "-0.0073"
+        },
+        {
+          "layer": "L1",
+          "name": "IS_NW10_t >= -1.00",
+          "pass": true,
+          "actual": -0.6137030831625004,
+          "threshold": -1.0,
+          "direction": ">=",
+          "actual_str": "-0.6137"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_年化增益 >= +1.0pp",
+          "pass": false,
+          "actual": -0.009886854237285192,
+          "threshold": 0.01,
+          "direction": ">=",
+          "actual_str": "-0.0099"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_NW10_t >= 1.96",
+          "pass": false,
+          "actual": -1.099278708054865,
+          "threshold": 1.96,
+          "direction": ">=",
+          "actual_str": "-1.0993"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_夏普不劣化 > -0.02",
+          "pass": false,
+          "actual": -0.048885530739720795,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0489"
+        },
+        {
+          "layer": "L1",
+          "name": "OOS_回撤不劣化 > -2pp",
+          "pass": true,
+          "actual": -0.013195421052769718,
+          "threshold": -0.02,
+          "direction": ">=",
+          "actual_str": "-0.0132"
+        },
+        {
+          "layer": "L2",
+          "name": "全样本年度胜率 >= 60%",
+          "pass": false,
+          "actual": 0.2,
+          "threshold": 0.6,
+          "direction": ">=",
+          "actual_str": "0.2000"
+        },
+        {
+          "layer": "L2",
+          "name": "OOS 年度胜率 >= 67%",
+          "pass": false,
+          "actual": 0.0,
+          "threshold": 0.67,
+          "direction": ">=",
+          "actual_str": "0.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "制度块改善数 >= 3/4",
+          "pass": false,
+          "actual": 1,
+          "threshold": 3,
+          "direction": "{:d}",
+          "actual_str": "1.0000"
+        },
+        {
+          "layer": "L2",
+          "name": "最差制度块 >= -1.0pp",
+          "pass": false,
+          "actual": -0.02787831429165144,
+          "threshold": -0.01,
+          "direction": ">=",
+          "actual_str": "-0.0279"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年胜率 >= 55%",
+          "pass": false,
+          "actual": 0.2676056338028169,
+          "threshold": 0.55,
+          "direction": ">=",
+          "actual_str": "0.2676"
+        },
+        {
+          "layer": "L2",
+          "name": "滚动3年中位差 > 0",
+          "pass": false,
+          "actual": -0.04045710934594848,
+          "threshold": 0.0,
+          "direction": ">=",
+          "actual_str": "-0.0405"
+        },
+        {
+          "layer": "L2",
+          "name": "换手率上升 <= 5pp",
+          "pass": true,
+          "actual": -3.667033370002848e-05,
+          "threshold": 0.05,
+          "direction": "<=",
+          "actual_str": "-0.0000"
+        },
+        {
+          "layer": "L2-D",
+          "name": "维度上限触发率 >= 5%",
+          "pass": true,
+          "actual": 0.7448680351906158,
+          "threshold": 0.05,
+          "direction": ">=",
+          "actual_str": "0.7449"
+        },
+        {
+          "layer": "L2-D",
+          "name": "处理后维度最大权重 <= 30%",
+          "pass": true,
+          "actual": 0.2928231985970846,
+          "threshold": 0.3001,
+          "direction": "<=",
+          "actual_str": "0.2928"
+        }
+      ],
+      "adopted": false
+    }
+  ],
+  "summary": "全部实验组未通过预设双层验证标准，主策略 V3.2 保持不变。"
+}

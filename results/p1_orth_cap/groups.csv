@@ -1,0 +1,7 @@
+key,role,orth,dim_cap,drop,desc
+CTRL,对照组,none,False,,现行主策略 V3.2（8 因子 / W36-C25%-S0 / 无正交 / 无维度上限）
+ORT_RESID,实验组,symmetric_resid,False,,高危共线对逐日对称残差正交化（仅打分 z）
+ORT_RESID+DIMCAP30,实验组,symmetric_resid,True,,对称残差正交化 + 维度上限 30%
+ORT_DROP,实验组,drop_one,False,maxret20,共线对二选一：剔除 maxret20 并重分配权重
+ORT_DROP+DIMCAP30,实验组,drop_one,True,maxret20,剔除 maxret20 + 维度上限 30%
+DIMCAP30,实验组,none,True,,6 维合计权重上限 30%（与单因子 25% 迭代收敛）

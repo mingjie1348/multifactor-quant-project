@@ -1,0 +1,261 @@
+{
+  "git_head": "e9ecc1b8c10daa8a557be66292eea86aa9d6c8f6",
+  "strategy_sha256_before": "59300c1d948b906932aefa4b9e84ae424af8462bd3fe0ef6eaf376c1e96883ed",
+  "data_range": [
+    "2012-01-04",
+    "2026-12-23"
+  ],
+  "n_dates": 3636,
+  "n_rebalance": 340,
+  "is_window": [
+    "2013-01-01",
+    "2023-12-31"
+  ],
+  "oos_window": [
+    "2024-01-01",
+    "2026-12-23"
+  ],
+  "regimes": [
+    {
+      "key": "R13_15",
+      "start": "2013-01-01",
+      "end": "2015-12-31"
+    },
+    {
+      "key": "R16_19",
+      "start": "2016-01-01",
+      "end": "2019-12-31"
+    },
+    {
+      "key": "R20_23",
+      "start": "2020-01-01",
+      "end": "2023-12-31"
+    },
+    {
+      "key": "R24_26",
+      "start": "2024-01-01",
+      "end": "2026-12-31"
+    }
+  ],
+  "baseline": {
+    "strategy": "主策略 V3.2",
+    "factors": [
+      "maxret20",
+      "rev20",
+      "low_vol",
+      "skew20",
+      "amount_cv",
+      "vp_corr5",
+      "quiet_bid",
+      "bm_log"
+    ],
+    "dimensions": [
+      "score_dim_trend_quality",
+      "score_dim_vol_structure",
+      "score_dim_tail_risk",
+      "score_dim_pv_structure",
+      "score_dim_capital_strength",
+      "score_dim_value_support"
+    ],
+    "wf": {
+      "method": "icir",
+      "window": 36,
+      "min_periods": 24,
+      "max_weight": 0.25,
+      "shrink": 0.0
+    },
+    "core_cfg": {
+      "freq": 10,
+      "hold": 10,
+      "max_stocks": 10,
+      "min_stocks": 5,
+      "market_timing": "crash",
+      "timing_drop_threshold": -0.1
+    },
+    "financial_filter": {
+      "enabled": true,
+      "min_annualized_roe": 0.0,
+      "max_report_age_days": 540,
+      "require_positive_profit": true,
+      "cash_ratio_min": null,
+      "scenario": null
+    }
+  },
+  "corr_threshold": 0.7,
+  "collinear_pairs": [
+    {
+      "a": "maxret20",
+      "b": "low_vol",
+      "is_mean_corr": 0.831816994774383
+    }
+  ],
+  "is_mean_corr_matrix": {
+    "maxret20": {
+      "maxret20": 1.0,
+      "rev20": 0.4237,
+      "low_vol": 0.8318,
+      "skew20": 0.5915,
+      "amount_cv": 0.3988,
+      "vp_corr5": 0.3273,
+      "quiet_bid": 0.1143,
+      "bm_log": 0.3066
+    },
+    "rev20": {
+      "maxret20": 0.4237,
+      "rev20": 1.0,
+      "low_vol": 0.2081,
+      "skew20": 0.2968,
+      "amount_cv": 0.2097,
+      "vp_corr5": 0.1438,
+      "quiet_bid": 0.4021,
+      "bm_log": 0.053
+    },
+    "low_vol": {
+      "maxret20": 0.8318,
+      "rev20": 0.2081,
+      "low_vol": 1.0,
+      "skew20": 0.2449,
+      "amount_cv": 0.3179,
+      "vp_corr5": 0.3697,
+      "quiet_bid": 0.0123,
+      "bm_log": 0.3942
+    },
+    "skew20": {
+      "maxret20": 0.5915,
+      "rev20": 0.2968,
+      "low_vol": 0.2449,
+      "skew20": 1.0,
+      "amount_cv": 0.2917,
+      "vp_corr5": 0.1184,
+      "quiet_bid": 0.1004,
+      "bm_log": 0.0749
+    },
+    "amount_cv": {
+      "maxret20": 0.3988,
+      "rev20": 0.2097,
+      "low_vol": 0.3179,
+      "skew20": 0.2917,
+      "amount_cv": 1.0,
+      "vp_corr5": 0.0032,
+      "quiet_bid": 0.0368,
+      "bm_log": -0.0003
+    },
+    "vp_corr5": {
+      "maxret20": 0.3273,
+      "rev20": 0.1438,
+      "low_vol": 0.3697,
+      "skew20": 0.1184,
+      "amount_cv": 0.0032,
+      "vp_corr5": 1.0,
+      "quiet_bid": 0.1873,
+      "bm_log": 0.2683
+    },
+    "quiet_bid": {
+      "maxret20": 0.1143,
+      "rev20": 0.4021,
+      "low_vol": 0.0123,
+      "skew20": 0.1004,
+      "amount_cv": 0.0368,
+      "vp_corr5": 0.1873,
+      "quiet_bid": 1.0,
+      "bm_log": -0.0033
+    },
+    "bm_log": {
+      "maxret20": 0.3066,
+      "rev20": 0.053,
+      "low_vol": 0.3942,
+      "skew20": 0.0749,
+      "amount_cv": -0.0003,
+      "vp_corr5": 0.2683,
+      "quiet_bid": -0.0033,
+      "bm_log": 1.0
+    }
+  },
+  "drop_factor": "maxret20",
+  "dim_cap": 0.3,
+  "orth_diag": {
+    "maxret20|low_vol": {
+      "mean_rho_before": 0.8413717434998026,
+      "mean_rho_after": -0.8413717435146055,
+      "mean_abs_rho_after": 0.8413717435146055,
+      "n_dates": 341
+    }
+  },
+  "orth_joint_ic": {
+    "before": 0.18396229534521738,
+    "after": 0.18396229861173977,
+    "drop": -1.775647762158883e-08
+  },
+  "orth_ic_drop": -1.775647762158883e-08,
+  "gates": {
+    "layer1_is_ann_diff_min": -0.005,
+    "layer1_is_t_nw10_min": -1.0,
+    "layer1_oos_ann_diff_min": 0.01,
+    "layer1_oos_t_nw10_min": 1.96,
+    "layer1_oos_sharpe_diff_min": -0.02,
+    "layer1_oos_mdd_diff_min": -0.02,
+    "layer2_year_win_min": 0.6,
+    "layer2_oos_year_win_min": 0.67,
+    "layer2_regime_improve_min": 3,
+    "layer2_worst_regime_diff_min": -0.01,
+    "layer2_roll3y_win_min": 0.55,
+    "layer2_roll3y_median_min": 0.0,
+    "layer2_turnover_diff_max": 0.05,
+    "layer2_orth_resid_corr_max": 0.15,
+    "layer2_orth_ic_drop_max": 0.2,
+    "layer2_dim_cap_trigger_min": 0.05,
+    "layer2_dim_weight_mean_max": 0.3001
+  },
+  "groups": [
+    {
+      "key": "CTRL",
+      "role": "对照组",
+      "orth": "none",
+      "dim_cap": false,
+      "drop": null,
+      "desc": "现行主策略 V3.2（8 因子 / W36-C25%-S0 / 无正交 / 无维度上限）"
+    },
+    {
+      "key": "ORT_RESID",
+      "role": "实验组",
+      "orth": "symmetric_resid",
+      "dim_cap": false,
+      "drop": null,
+      "desc": "高危共线对逐日对称残差正交化（仅打分 z）"
+    },
+    {
+      "key": "ORT_RESID+DIMCAP30",
+      "role": "实验组",
+      "orth": "symmetric_resid",
+      "dim_cap": true,
+      "drop": null,
+      "desc": "对称残差正交化 + 维度上限 30%"
+    },
+    {
+      "key": "ORT_DROP",
+      "role": "实验组",
+      "orth": "drop_one",
+      "dim_cap": false,
+      "drop": "maxret20",
+      "desc": "共线对二选一：剔除 maxret20 并重分配权重"
+    },
+    {
+      "key": "ORT_DROP+DIMCAP30",
+      "role": "实验组",
+      "orth": "drop_one",
+      "dim_cap": true,
+      "drop": "maxret20",
+      "desc": "剔除 maxret20 + 维度上限 30%"
+    },
+    {
+      "key": "DIMCAP30",
+      "role": "实验组",
+      "orth": "none",
+      "dim_cap": true,
+      "drop": null,
+      "desc": "6 维合计权重上限 30%（与单因子 25% 迭代收敛）"
+    }
+  ],
+  "nw_lag": 10,
+  "roll_window_days": 726
+}

@@ -65,6 +65,11 @@ FILE_LABELS = {
     "wf_monitor/report.html": "Walk-Forward 三参数滚动样本外监控",
     "wf_monitor_longterm/report.html": "Walk-Forward 三参数更长期滚动监控",
     "interaction_check/report.html": "三规则交互检验（财务过滤 × 择时 × 板块中位数）",
+    "p1_orth_cap/report.html": "P1 共线正交化 × 维度上限双层验证实验",
+    "p1_orth_cap/params.json": "P1 实验参数与预锁定通过标准 JSON",
+    "p1_orth_cap/decision.json": "P1 双层验证门控判定与未通过原因 JSON",
+    "p1_orth_cap/metrics.csv": "P1 各实验组分层绩效指标 CSV",
+    "p1_orth_cap/diagnostics.csv": "P1 稳定性与结构诊断 CSV",
     "interaction_check/interaction_tests_main.csv": "交互效应 NW t 检验（主策略）",
     "interaction_check/interaction_tests_growth.csv": "交互效应 NW t 检验（成长策略）",
     "interaction_check/daily_main.csv": "交互组合日收益（主策略）",
@@ -841,6 +846,12 @@ def render_reports_section(files: list[str]) -> str:
             "results/interaction_check/report.html",
             "三规则交互检验",
             "财务过滤 × 择时 × 同板块中位数 · 2×2×2 全组合 · 主效应与交互 NW t 检验",
+        )
+    if "results/p1_orth_cap/report.html" in file_set:
+        add_row(
+            "results/p1_orth_cap/report.html",
+            "P1 正交化与维度上限对照实验",
+            "共线正交化 / 二选一 / 6 维上限 30% · 独立 OOS + 稳定性双层验证门控",
         )
     if not rows:
         rows.append('<p class="note">暂无可发布的研报与数据文件。</p>')
